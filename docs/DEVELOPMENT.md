@@ -27,9 +27,10 @@ sha256sum --check SHA256SUMS.txt
 ```
 
 The repository check reads tracked files. Stage new files with `git add` first.
-The plugin runner rebuilds the NRO, runs four host tests (including an
+The plugin runner rebuilds the NRO, runs five host tests (including an
 AddressSanitizer test) and executes the compiled ARM plugin in four simulated
-runtime configurations, then tests two independent local controllers. It finds
+runtime configurations, then tests two independent local controllers and verifies call-location markers
+using three controlled mock stalls and a continuing-callback/restart sequence. It finds
 the Zig executable supplied by `ziglang`
 automatically; alternatively pass `--zig /path/to/zig`.
 

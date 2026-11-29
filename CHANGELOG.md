@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.0-preview2 — 2026-11-30
+
+- Add temporary, bounded call-location markers for the countdown Quit freeze.
+- Arm short trace windows on pause/quit input after restarting, using a read-only
+  controller snapshot and emulator debug output independent of native file logging.
+- Validate diagnostic markers using controlled game-frame, fighter-count and
+  filesystem-write stalls in the compiled ARM plugin.
+- Record cached state and continuing frame callbacks after Quit, and label a later
+  restart, to investigate the reported shortcut recovery from the frozen screen.
+- Retain preview1 rematch behavior. This is a diagnostic build, not a confirmed fix.
+
 ## 0.6.0-preview1 — 2026-11-30
 
 - Allow local 1v1 rematches when both fighters are human.

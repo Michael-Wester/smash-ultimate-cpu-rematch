@@ -1,5 +1,32 @@
 # Validation record — CPU Rematch
 
+## 0.6.0-preview2 — diagnostic validation, 2026-11-30
+
+The supplied Eden log confirms preview1 restart requests without a guest
+exception/backtrace. The owner additionally reports that the rematch shortcut
+recovers the frozen screen, indicating the callback continues to run. The cause
+of the stuck Quit transition is still unknown. User logs are not bundled or published with this project.
+
+Preview2 adds short, bounded debug-only trace windows around menu/quit input after
+a restart. The original frame, participant helpers and native log-writing calls
+have entry/return markers. The probe adds a read-only HID snapshot; it does not
+change the restart gate, retry target or retry calling convention.
+
+All five host tests pass, including AddressSanitizer and the probe input/limit
+test. Four existing ARM configurations and the independent-controller scenario
+pass. Three additional compiled-NRO tests inject controlled mock stalls and
+verify the last marker is original.enter, fighter.count.enter or file.write.enter.
+A fourth diagnostic scenario checks callback heartbeats and a later restart
+after Quit input. The old preview1 NRO fails the marker test because it contains
+no probe records.
+These are tests of diagnostics, not a reproduction or fix of Smash's real freeze.
+
+- NRO: 20,480 bytes; BSS: 4,096 bytes.
+- SHA-256: `d2631ec20bf70b9e034b9f637881fe36bcb2615ddbed40a55b86b4e5f479c102`.
+
+See [the diagnostic run instructions](COUNTDOWN_DIAGNOSTICS.md). A new game-session
+log from this diagnostic build is needed to continue investigating the freeze.
+
 ## 0.6.0-preview1 — automated validation, 2026-11-30
 
 The previous NRO and the actual host eligibility path both rejected a two-human

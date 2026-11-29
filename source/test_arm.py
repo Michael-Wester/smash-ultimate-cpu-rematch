@@ -285,7 +285,8 @@ def main():
     for _ in range(181):r.frame()
     r.write64(r.vtable+40,r.HEAP+0x10000);r.press();assert r.retry_calls==before
     print('PASS: unmapped pointer chain and non-game retry targets are rejected',flush=True)
-    assert r.files['log'].decode()==''.join(r.logs),'file and emulator diagnostics diverged'
+    native_records=''.join(line for line in r.logs if line.startswith('[CPU-REMATCH-DIAG-'))
+    assert r.files['log'].decode()==native_records,'file and emulator diagnostics diverged'
     print('PASS: native file diagnostics equal emulated debug output; ARM stack/register checks pass',flush=True)
 
 if __name__=='__main__':main()

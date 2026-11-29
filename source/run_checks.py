@@ -26,7 +26,7 @@ def main():
     if not compiler:
         parser.error('A C++17 host compiler is required')
     with tempfile.TemporaryDirectory(prefix='cpu-rematch-checks-') as tmp:
-        for name in ['gate', 'startup', 'diagnostics', 'mode']:
+        for name in ['gate', 'startup', 'diagnostics', 'mode', 'quit_trace']:
             output = str(Path(tmp) / ('test_' + name))
             command = [compiler, '-std=c++17', '-O1', '-Wall', '-Wextra', '-Werror']
             env = os.environ.copy()
@@ -46,6 +46,7 @@ def main():
     for options in configurations:
         subprocess.run([sys.executable, 'source/test_arm.py', nro, *options], cwd=ROOT, check=True)
     subprocess.run([sys.executable, 'source/test_multiplayer.py', nro], cwd=ROOT, check=True)
+    subprocess.run([sys.executable, 'source/test_quit_diagnostics.py', nro], cwd=ROOT, check=True)
 
 if __name__ == '__main__':
     main()

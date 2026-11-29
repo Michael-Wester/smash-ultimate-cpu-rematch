@@ -58,6 +58,8 @@ static bool equal(const char* a, const char* b) {
     return *a == *b;
 }
 
+#include "quit_trace.hpp"
+static QuitTrace quit_trace;
 #include "diagnostics.hpp"
 #include "memory.hpp"
 
@@ -103,6 +105,23 @@ static Addr decode_call(Addr at) {
     return target >= text_start && target < ro_start ? target : 0;
 }
 
+static void observe_quit_inputs() {
+    if (!quit_trace.watching) return;
+    // An extra HID snapshot only: preserve the existing eligibility/chord path.
+    // Observe before game helpers so a helper stall on the Quit frame is visible.
+    quit_trace.phase("input.poll.enter");
+    for (U32 slot = 0; slot < 9; ++slot) {
+        const U32 id = slot == 8 ? 0x20 : slot;
+        const U32 style = controller_style(&id);
+        NpadRead read = style & 1 ? full_key : style & 4 ? joy_dual : style & 2 ? handheld : nullptr;
+        if (!read) continue;
+        NpadState state = {};
+        read(&state, &id);
+        quit_trace.observe(slot, state.buttons, state.attributes & 1);
+    }
+    quit_trace.phase("input.poll.return");
+}
+
 static bool chord_down() {
     constexpr U64 chord = (1ull << 6) | (1ull << 7) | (1ull << 3); // L + R + Y
     static U32 last_style = ~0u;
@@ -136,9 +155,15 @@ static bool eligible_match() {
     // in v03 was directly before main_mode in the AArch64 stack layout.
     alignas(8) U32 main_output[2] = {};
     alignas(8) U32 sub_output[2] = {};
+    quit_trace.phase("mode.enter");
     get_mode(main_output, sub_output);
+    quit_trace.phase("mode.return");
     const U32 main_mode = main_output[0];
     const U64 sub_mode = U64(sub_output[0]) | U64(sub_output[1]) << 32;
+    quit_trace.main_mode = main_mode;
+    quit_trace.sub_mode = sub_mode;
+    quit_trace.fighter_count = ~0ull;
+    quit_trace.results = ~0ull;
     static U32 previous_main = ~0u;
     static U64 previous_sub = ~0ull;
     if (main_mode != previous_main || sub_mode != previous_sub) {
@@ -148,18 +173,33 @@ static bool eligible_match() {
     }
     // HDR's documented mode ID: 1 = regular local Smash.
     if (main_mode != 1) { status(0x10000ull | main_mode); return false; }
+    quit_trace.phase("manager.slot.enter");
     void* manager = *manager_slot;
+    quit_trace.phase("manager.slot.return");
     if (!manager) { status(2); return false; }
-    if (is_results(manager)) { status(3); return false; }
+    quit_trace.phase("fighter.results.enter");
+    const bool results = is_results(manager);
+    quit_trace.results = results;
+    quit_trace.phase("fighter.results.return");
+    if (results) { status(3); return false; }
+    quit_trace.phase("fighter.count.enter");
     const int count = entry_count(manager);
+    quit_trace.fighter_count = U32(count);
+    quit_trace.phase("fighter.count.return");
     if (count != 2) { status(0x20000ull | U32(count)); return false; }
     unsigned cpus = 0;
     for (int i = 0; i < 2; ++i) {
+        quit_trace.phase("fighter.entry.enter");
         const int id = entry_id(manager, i);
+        quit_trace.phase("fighter.entry.return");
         if (id < 0) { status(4); return false; }
+        quit_trace.phase("fighter.info.enter");
         void* info = fighter_info(manager, id);
+        quit_trace.phase("fighter.info.return");
         if (!info) { status(5); return false; }
+        quit_trace.phase("fighter.cpu.enter");
         cpus += is_cpu(info) ? 1 : 0;
+        quit_trace.phase("fighter.cpu.return");
     }
     // Local 1v1 supports human-versus-human and human-versus-CPU. Retain the
     // participant validation above and reject a CPU-only match.
@@ -199,16 +239,28 @@ static bool request_restart() {
     Addr state = 0, retry = 0;
     if (!inspect_retry(state, retry)) return false;
     log("Restart requested: local 1v1 match.");
+    quit_trace.restart_enter();
     reinterpret_cast<void (*)(const void*)>(retry)(reinterpret_cast<const void*>(state));
+    quit_trace.phase("retry.return");
     return true;
 }
 
 static void frame_hook(U64 scene) {
+    quit_trace.begin_frame();
+    quit_trace.scene = scene;
+    observe_quit_inputs();
     static bool entered = false;
     if (!entered) { log("Frame hook entered."); entered = true; }
+    quit_trace.phase("eligibility.enter");
     const bool eligible = eligible_match();
+    quit_trace.phase("eligibility.return");
+    quit_trace.phase("chord.enter");
     const bool chord = eligible && chord_down();
+    quit_trace.phase("chord.return");
+    quit_trace.phase("ready.enter");
     const bool ready = eligible && ready_go();
+    quit_trace.ready = ready;
+    quit_trace.phase("ready.return");
     static U64 checked_scene = 0;
     if (eligible && ready && checked_scene != scene) {
         Addr state = 0, target = 0;
@@ -226,7 +278,10 @@ static void frame_hook(U64 scene) {
         if (request_restart()) return; // Let the next frame service the new state.
         log("Restart skipped: runtime state validation failed.");
     }
+    quit_trace.phase("original.enter");
     original_frame(scene);
+    quit_trace.phase("original.return");
+    quit_trace.original_return();
 }
 
 static bool symbols() {
@@ -247,7 +302,7 @@ static bool symbols() {
 
 extern "C" __attribute__((visibility("default"))) void plugin_main() asm("main");
 extern "C" void plugin_main() {
-    log("CPU Rematch 0.6.0-preview1; expected game 13.0.3; countdown-Quit crash unresolved.", true);
+    log("CPU Rematch 0.6.0-preview2 DIAGNOSTIC; game 13.0.3; countdown-Quit freeze unresolved.", true);
     struct Version { char text[16]; } version = {};
     void (*get_version)(Version*) = nullptr;
     if (!resolve(get_version, "_ZN2nn2oe17GetDisplayVersionEPNS0_14DisplayVersionE")) {
