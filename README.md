@@ -8,8 +8,8 @@ Requires Super Smash Bros. Ultimate **13.0.3** on Eden, with Skyline installed.
 The new two-human support has passed automated tests and still needs a live-game test.
 
 **Known crash:** after a mod restart, pausing and choosing Quit during the
-3–2–1 countdown has been reported to crash the game. This preview does not fix
-that crash. Avoid that sequence while it is being investigated.
+3–2–1 countdown has been reported to crash Smash while Eden stays open. This
+preview does not fix that crash. Avoid that sequence while it is being investigated.
 
 ## Download and install
 
@@ -54,7 +54,7 @@ fighters and the results screen remain unsupported.
 Check the game version, Skyline installation and controller mapping. The plugin
 writes `sdmc/cpu_rematch.log`. For a crash report, also include the latest
 emulator log from the `log` folder in Eden's data directory. Copy the logs
-before reopening Eden or starting the game again, which can overwrite them.
+after Smash crashes and before starting it again, which can overwrite them.
 
 No network access is needed for rematching. To uninstall, stop the game and delete
 `libcpu_rematch.nro`. Restarting can skip normal result recording for that match.

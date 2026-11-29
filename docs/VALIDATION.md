@@ -21,8 +21,9 @@ been tested in Eden with two real players.
 
 ### Open crash report
 
-The owner reports a crash when using the mod to restart, then pausing and choosing
-Quit during the new 3–2–1 countdown. The existing simulator does not implement the
+The owner reports Smash crashing while Eden remains open after using the mod
+to restart, then pausing and choosing Quit during the new 3–2–1 countdown.
+The existing simulator does not implement the
 real game's pause-menu Quit operation or scene destruction, so it cannot reproduce
 or determine the cause of that crash. This preview changes match eligibility;
 it does not claim to fix the crash or change retry/quit behavior.
