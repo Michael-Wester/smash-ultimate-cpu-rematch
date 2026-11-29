@@ -275,9 +275,10 @@ static void frame_hook(U64 scene) {
     if (chord && !previous_chord) { log("Full L+R+Y chord detected."); log_value("Gate cooldown", gate.cooldown); }
     previous_chord = chord;
     if (gate.step(scene, eligible, ready, chord)) {
-        if (request_restart()) return; // Let the next frame service the new state.
-        log("Restart skipped: runtime state validation failed.");
+        if (!request_restart()) log("Restart skipped: runtime state validation failed.");
     }
+    // Keep the normal game update on every hook invocation, including the frame
+    // that requests a retry. The reset is serviced by the game's state machine.
     quit_trace.phase("original.enter");
     original_frame(scene);
     quit_trace.phase("original.return");
@@ -302,7 +303,7 @@ static bool symbols() {
 
 extern "C" __attribute__((visibility("default"))) void plugin_main() asm("main");
 extern "C" void plugin_main() {
-    log("CPU Rematch 0.6.0-preview2 DIAGNOSTIC; game 13.0.3; countdown-Quit freeze unresolved.", true);
+    log("CPU Rematch 0.6.0-preview3 CANDIDATE; game 13.0.3; restart-frame update restored.", true);
     struct Version { char text[16]; } version = {};
     void (*get_version)(Version*) = nullptr;
     if (!resolve(get_version, "_ZN2nn2oe17GetDisplayVersionEPNS0_14DisplayVersionE")) {

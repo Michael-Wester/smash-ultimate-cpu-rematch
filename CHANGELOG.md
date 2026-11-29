@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0-preview3 — 2026-11-30
+
+- Restore the original game update on the frame that requests a rematch.
+- Add a compiled-NRO regression for once-per-frame call-through on normal,
+  successful-retry, unsupported-mode and failed-validation paths.
+- Retain bounded Quit/recovery tracing with a preview3 identifier.
+- Treat the countdown Quit change as a candidate until live-game verification.
+
 ## 0.6.0-preview2 — 2026-11-30
 
 - Add temporary, bounded call-location markers for the countdown Quit freeze.

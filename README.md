@@ -3,19 +3,20 @@
 Restart a local 1v1 fight without returning to character or stage selection.
 Keep the same characters, stage and rules.
 
-**Diagnostic preview 0.6.0-preview2 supports human-versus-human and human-versus-CPU matches.**
+**Candidate preview 0.6.0-preview3 supports human-versus-human and human-versus-CPU matches.**
 Requires Super Smash Bros. Ultimate **13.0.3** on Eden, with Skyline installed.
 The new two-human support has passed automated tests and still needs a live-game test.
 
 **Known freeze:** after a mod restart, pausing and choosing Quit during the
 3–2–1 countdown can leave Smash frozen while Eden stays open. The owner reports
 that the rematch shortcut recovers it. This
-preview adds targeted tracing; it is not a confirmed freeze fix.
-See [the one-session diagnostic steps](docs/COUNTDOWN_DIAGNOSTICS.md).
+preview restores a game update previously skipped on restart. It is a candidate
+fix pending live-game verification, with tracing retained if the issue persists.
+See [the one-session verification steps](docs/COUNTDOWN_DIAGNOSTICS.md).
 
 ## Download and install
 
-**[Download diagnostic preview2](https://raw.githubusercontent.com/Michael-Wester/smash-ultimate-cpu-rematch/refs/heads/fix/local-versus-rematches/dist/cpu-rematch-13.0.3-v0.6.0-preview2.zip)**
+**[Download candidate preview3](https://raw.githubusercontent.com/Michael-Wester/smash-ultimate-cpu-rematch/refs/heads/fix/local-versus-rematches/dist/cpu-rematch-13.0.3-v0.6.0-preview3.zip)**
 
 1. Stop Smash completely.
 2. In Eden, select **File → Open Eden Folder**.

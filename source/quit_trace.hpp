@@ -29,7 +29,7 @@ struct QuitTrace {
         if (lines >= 2048) return;
         ++lines;
         char out[256];
-        const char prefix[] = "[CPU-REMATCH-QUIT-TRACE-preview2] frame=0x";
+        const char prefix[] = "[CPU-REMATCH-QUIT-TRACE-preview3] frame=0x";
         const char hex[] = "0123456789abcdef";
         size_t n = 0;
         for (size_t i = 0; prefix[i]; ++i) out[n++] = prefix[i];

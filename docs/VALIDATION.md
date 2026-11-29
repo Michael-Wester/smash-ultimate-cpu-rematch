@@ -1,5 +1,32 @@
 # Validation record — CPU Rematch
 
+## 0.6.0-preview3 — lifecycle correction candidate, 2026-11-30
+
+The supplied preview2 trace contains matched entry/return markers for every
+instrumented original update and helper call. After early Quit input, frame
+heartbeats continue with the same scene, local mode, two fighters, results=false
+and ready=true; a later restart is recorded and the owner reports recovery.
+A later Quit reaches results=true and ready=false. This is a recoverable
+game-state softlock, not evidence of a blocked frame callback.
+
+Code review identified that a successful retry bypassed the original update on
+that frame. The new compiled-NRO lifecycle regression fails on preview2 with
+`restart frame skipped the normal game update`. Preview3 removes that early
+return and calls the original update once on successful-retry frames too.
+
+Five host tests and ten ARM startup/scenario executions pass: four runtime
+configurations, independent controllers, three controlled-stall probes, a live
+callback/restart probe and the lifecycle regression. Checksum, repository and
+ZIP/source checks pass. No user log files are published or bundled.
+
+- NRO: 20,480 bytes; BSS: 4,096 bytes.
+- SHA-256: `aa41ab87203617a57f9f84c9abda7ac8ffc102fd88e34ff7929bee4ec1861c55`.
+
+The regression proves the skipped-update behavior is corrected. It does not
+reproduce Smash's native Quit state machine, so it does not prove this was the
+softlock's root cause. Preview3 is a candidate pending the one live-game check
+in [the verification instructions](COUNTDOWN_DIAGNOSTICS.md).
+
 ## 0.6.0-preview2 — diagnostic validation, 2026-11-30
 
 The supplied Eden log confirms preview1 restart requests without a guest

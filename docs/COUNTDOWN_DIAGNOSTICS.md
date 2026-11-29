@@ -1,62 +1,57 @@
-# Countdown Quit diagnostic — preview2
+# Countdown Quit candidate — preview3
 
-This build is for the reported freeze after restarting a match with the mod and
-then choosing Pause → Quit during the new 3–2–1 countdown. Smash freezes while
-Eden remains open, and pressing the rematch shortcut again reportedly recovers it.
-Preview2 records both blocked calls and a still-running game loop; it is not a
-confirmed fix.
+The reported issue is a recoverable softlock after restarting with the mod and
+choosing Pause → Quit during the new 3–2–1 countdown. A second rematch recovers it.
 
-## One diagnostic session
+Preview2's live trace shows instrumented game-frame/helper calls returning and
+ongoing frame heartbeats while the game remains in a two-fighter battle. A later
+Quit reaches results mode. This narrows the issue to a game-state transition;
+it does not identify the exact native cause.
 
-1. Stop Smash and replace the plugin using the preview2 ZIP. Keep only one
-   `libcpu_rematch.nro`.
-2. Start a simple local match against one CPU, wait for GO, then use L + R + Y
-   (Xbox LB + RB + X with the tested mapping) to restart once.
-3. During the new countdown, pause and choose Quit, as in the reported failure.
-4. If Smash freezes, wait about five seconds, then press the rematch shortcut
-   once to recover it. Report whether recovery worked.
-5. Use Eden's Stop Emulation command and leave Eden open. Copy the current `log/eden_log.txt` from Eden's data folder and attach it to the
-   investigation before starting another game. File → Open Eden Folder finds it.
+## What preview3 changes
 
-If the freeze does not occur, report that and send the same log. Do not repeat
-the test several times in one session: one result is enough for the next step.
+The hook previously returned immediately after a successful retry request,
+skipping the game's normal update on that frame. Preview3 calls the original
+game update exactly once on that frame, as on other frames. It retains the same
+retry target, arguments, version guards, match restrictions and pointer checks.
 
-## What the build records
+The compiled-NRO lifecycle regression fails on preview2 and passes on preview3.
+The test covers normal frames, first and later restarts, unsupported modes and
+failed retry validation. It tests the hook's call-through contract, not the real
+game's countdown Quit transition. The softlock fix still needs live verification.
 
-Standard startup and rematch records identify `0.6.0-preview2 DIAGNOSTIC`.
-Additional records in Eden's log begin with:
+## One verification session
+
+1. Stop Smash and install the preview3 ZIP, replacing the existing plugin. Keep
+   only one `libcpu_rematch.nro`.
+2. Start a simple CPU match, wait for GO and restart once using L + R + Y
+   (Xbox LB + RB + X with the tested mapping).
+3. During the new countdown, pause and choose Quit.
+4. Report whether the game exits normally.
+5. If it still freezes, wait about five seconds and press the rematch shortcut
+   once to recover. Stop emulation, leave Eden open and attach the current
+   `log/eden_log.txt` before starting another game.
+
+One attempt is enough for the next step. A log is needed if the issue persists;
+there is no need for another diagnostic-only build first.
+
+## Retained tracing
+
+Startup identifies `0.6.0-preview3 CANDIDATE`. Additional records begin with:
 
 ```text
-[CPU-REMATCH-QUIT-TRACE-preview2] frame=0x...
+[CPU-REMATCH-QUIT-TRACE-preview3] frame=0x...
 ```
 
-The probe watches Plus, L + R + A, and A after Plus after a successful restart.
-These indicate menu/quit input intent, not a claim that the game is paused.
-Connected controllers are tracked separately. The probe adds a read-only HID
-snapshot before game helpers so Quit input can be recorded even if a helper blocks.
+After a restart, Plus and quit-intent input arm short entry/return trace windows.
+The probe observes a read-only HID snapshot before game helpers and writes
+directly to emulator debug output, independently of native filesystem logging.
+Plus/A input indicates intent, not a measurement of the actual pause menu.
 
-For a short window around those events it writes entry/return markers for mode
-and participant helpers, the original game-frame call, and native filesystem
-logging calls. Markers use OutputDebugString directly, bypassing the filesystem
-being diagnosed. After Quit input, a heartbeat is recorded after every 60 completed game-frame
-callbacks, for up to 600 callbacks. It includes cached mode, fighter-count, ready,
-results and scene values already read by the normal hook. Skipped fighter checks
-are represented by all-one values. A later restart is marked separately. The
-entire launch is capped at 2,048 probe records.
+After Quit input, heartbeats are recorded after every 60 completed game-frame
+callbacks, for up to 600 callbacks. They contain cached mode, fighter count,
+ready/results flags and scene values; skipped checks use all-one sentinels.
+A later restart is marked separately. Output is capped at 2,048 probe records.
 
-A final entry marker without its matching return narrows the location to inspect.
-A trace that ends normally or exhausts its short window does not establish a cause.
-The marker frame number helps separate adjacent frames and input windows.
-
-## Automated checks and limits
-
-The actual compiled NRO was tested with controlled mock stalls in three places:
-the original game-frame call, the fighter-count helper and native log writing.
-Each leaves the expected last marker, and probe records do not enter the native
-log file. A separate scenario verifies continuing callbacks and a later restart
-after Quit input; it does not simulate the real game's softlock. Host tests cover input edges, independent controllers, disconnection,
-quiet windows and the record cap.
-
-These tests validate instrumentation. They do not reproduce the real game's
-pause-menu Quit operation, identify its blocked thread or prove the freeze fixed.
-The restart gate and retry call remain as in preview1.
+Tests validate these markers using controlled mock stalls, continuing callbacks
+and a later restart. Those simulated tests do not reproduce Smash's real softlock.

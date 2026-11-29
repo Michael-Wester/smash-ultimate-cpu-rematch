@@ -30,7 +30,9 @@ The repository check reads tracked files. Stage new files with `git add` first.
 The plugin runner rebuilds the NRO, runs five host tests (including an
 AddressSanitizer test) and executes the compiled ARM plugin in four simulated
 runtime configurations, then tests two independent local controllers and verifies call-location markers
-using three controlled mock stalls and a continuing-callback/restart sequence. It finds
+using three controlled mock stalls and a continuing-callback/restart sequence.
+A final compiled-NRO test verifies that every incoming frame calls the original
+update once, including frames that request a retry. It finds
 the Zig executable supplied by `ziglang`
 automatically; alternatively pass `--zig /path/to/zig`.
 

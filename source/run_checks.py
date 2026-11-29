@@ -47,6 +47,7 @@ def main():
         subprocess.run([sys.executable, 'source/test_arm.py', nro, *options], cwd=ROOT, check=True)
     subprocess.run([sys.executable, 'source/test_multiplayer.py', nro], cwd=ROOT, check=True)
     subprocess.run([sys.executable, 'source/test_quit_diagnostics.py', nro], cwd=ROOT, check=True)
+    subprocess.run([sys.executable, 'source/test_frame_lifecycle.py', nro], cwd=ROOT, check=True)
 
 if __name__ == '__main__':
     main()

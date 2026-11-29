@@ -93,3 +93,13 @@ The included ARM harness is original test code. Unicorn 2.1.4 is an external tes
 dependency and is not bundled. No proprietary game code/assets are included in the
 harness. All game and SDK behavior used in it is a simulation; limitations are
 listed in docs/VALIDATION.md.
+
+### Original frame call-through
+
+The once-per-game-frame signature and normal call-through were checked against
+HDR's 13.0.3-era hook:
+https://github.com/HDR-Development/HewDraw-Remix/blob/73eceada689d434fa151cee140eff7ef08419641/utils/src/game_modes.rs
+
+Preview3 removes an early return that skipped the original update when requesting
+a retry. Its lifecycle regression and retained trace code are original project
+code. Live-game countdown Quit behavior remains to be verified.
