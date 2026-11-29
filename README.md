@@ -13,7 +13,7 @@ preview does not fix that crash. Avoid that sequence while it is being investiga
 
 ## Download and install
 
-**[Download 0.6.0-preview1](dist/cpu-rematch-13.0.3-v0.6.0-preview1.zip?raw=true)**
+**[Download 0.6.0-preview1](https://raw.githubusercontent.com/Michael-Wester/smash-ultimate-cpu-rematch/59a3e522153e76d84c88e65167824afda1ae895b/dist/cpu-rematch-13.0.3-v0.6.0-preview1.zip)**
 
 1. Stop Smash completely.
 2. In Eden, select **File → Open Eden Folder**.
