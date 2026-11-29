@@ -1,6 +1,13 @@
 # Validation record — CPU Rematch
 
-## 0.6.0-preview3 — lifecycle correction candidate, 2026-11-30
+## 0.6.0-preview3 — lifecycle corrected; Quit softlock persists, 2026-11-30
+
+The owner tested preview3 and reports the same freeze. The supplied log confirms
+the preview3 startup marker. After a restart and Plus/A input, every instrumented
+original/helper call returns and subsequent heartbeats retain the same scene,
+local mode, two fighters, results=false and ready=true. There is no evidence of
+a blocked frame callback. The log does not identify the native transition that
+failed or establish a safe change to it.
 
 The supplied preview2 trace contains matched entry/return markers for every
 instrumented original update and helper call. After early Quit input, frame
@@ -24,8 +31,9 @@ ZIP/source checks pass. No user log files are published or bundled.
 
 The regression proves the skipped-update behavior is corrected. It does not
 reproduce Smash's native Quit state machine, so it does not prove this was the
-softlock's root cause. Preview3 is a candidate pending the one live-game check
-in [the verification instructions](COUNTDOWN_DIAGNOSTICS.md).
+softlock's root cause. Live verification now shows that this correction does not
+resolve the reported softlock. See [the investigation record](COUNTDOWN_DIAGNOSTICS.md)
+for the remaining evidence needed; another identical freeze test is unnecessary.
 
 ## 0.6.0-preview2 — diagnostic validation, 2026-11-30
 

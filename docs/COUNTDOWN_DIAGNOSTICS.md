@@ -1,4 +1,4 @@
-# Countdown Quit candidate — preview3
+# Countdown Quit investigation — preview3 still fails
 
 The reported issue is a recoverable softlock after restarting with the mod and
 choosing Pause → Quit during the new 3–2–1 countdown. A second rematch recovers it.
@@ -18,22 +18,58 @@ retry target, arguments, version guards, match restrictions and pointer checks.
 The compiled-NRO lifecycle regression fails on preview2 and passes on preview3.
 The test covers normal frames, first and later restarts, unsupported modes and
 failed retry validation. It tests the hook's call-through contract, not the real
-game's countdown Quit transition. The softlock fix still needs live verification.
+game's countdown Quit transition.
 
-## One verification session
+## Preview3 live result
 
-1. Stop Smash and install the preview3 ZIP, replacing the existing plugin. Keep
-   only one `libcpu_rematch.nro`.
-2. Start a simple CPU match, wait for GO and restart once using L + R + Y
-   (Xbox LB + RB + X with the tested mapping).
-3. During the new countdown, pause and choose Quit.
-4. Report whether the game exits normally.
-5. If it still freezes, wait about five seconds and press the rematch shortcut
-   once to recover. Stop emulation, leave Eden open and attach the current
-   `log/eden_log.txt` before starting another game.
+The owner reports the same failure on preview3. The new log confirms that this
+build was loaded, the retry call returned, and normal game updates returned on
+the restart frame and after Quit input. Heartbeats continue in the same battle
+state. Restoring the skipped update did not fix the softlock.
 
-One attempt is enough for the next step. A log is needed if the issue persists;
-there is no need for another diagnostic-only build first.
+Approximate elapsed times in the supplied preview3 session:
+
+| Event | Seconds | Observation |
+| --- | --- | --- |
+| Retry | 43.35 | Retry entry and return recorded |
+| Plus | 44.35 | Pause intent observed |
+| First A | 45.22 | Same local battle; two fighters; ready=true; results=false |
+| Second A | 46.00 | Confirmation intent observed |
+| Later heartbeats | 46.99–55.99 | Same battle state; original/helper calls keep returning |
+
+The trace measures input intent, not the pause menu's internal state. It does
+not prove which native flag or transition is wrong. There is no basis here for
+changing the retry address, writing guessed scene fields, or claiming a native
+Quit fix from mock tests.
+
+## Next evidence, without another freeze test
+
+The missing evidence is the native retry/scene implementation for **13.0.3**.
+The exported SDK bindings and upstream retry mods do not supply the relevant
+Quit cleanup logic. The public cross-reference database checked during this
+investigation targets 13.0.5 and does not include a decompilation of this retry
+function; its offsets alone are insufficient for a 13.0.3 patch.
+
+Eden has a **Dump Decompressed NSOs** option under its Filesystem settings. Enable
+it, launch the installed 13.0.3 game once, and stop emulation after it boots.
+The main executable is written under the configured Dump Root, normally:
+
+```text
+dump/01006A800016E000/nso/main-<build-id>.nso
+```
+
+Disable the option afterward. A private copy of that one file permits static
+analysis of the actual retry implementation without reproducing the softlock.
+No new mod or gameplay test is needed for this collection. Do not commit game
+executables or user logs to this repository.
+
+The relevant Eden source is
+[the Filesystem settings UI](https://git.eden-emu.dev/eden-emu/eden/src/branch/master/src/yuzu/configuration/configure_filesystem.ui)
+and [PatchManager::PatchNSO](https://git.eden-emu.dev/eden-emu/eden/src/branch/master/src/core/file_sys/patch_manager.cpp).
+
+Until a proper fix is verified, wait for GO before pausing to quit. The owner
+reports that quitting after GO works and that the rematch shortcut recovers an
+existing softlock.
 
 ## Retained tracing
 
