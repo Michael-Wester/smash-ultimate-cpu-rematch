@@ -29,10 +29,11 @@ sha256sum --check SHA256SUMS.txt
 The repository check reads tracked files. Stage new files with `git add` first.
 The plugin runner rebuilds the NRO, runs four host tests (including an
 AddressSanitizer test) and executes the compiled ARM plugin in four simulated
-runtime configurations. It finds the Zig executable supplied by `ziglang`
+runtime configurations, then tests two independent local controllers. It finds
+the Zig executable supplied by `ziglang`
 automatically; alternatively pass `--zig /path/to/zig`.
 
-The checksum compares the rebuilt NRO with the released v0.5.0 binary. An
+The checksum compares the rebuilt NRO with the checked-in preview binary. An
 intentional source change may require a new binary, checksum and install ZIP.
 Review [validation notes](VALIDATION.md) before claiming game compatibility:
 the automated checks use mocked game/SDK behavior and do not run Eden or Smash.
@@ -53,5 +54,5 @@ Intermediate ELF files and a build manifest go in ignored `build/`.
 
 Open a pull request describing the problem, the resulting behavior and the
 checks you ran. Preserve the version and memory checks and keep changes scoped
-to regular local 1v1 CPU matches. Include regression coverage for behavior changes.
+to regular local 1v1 matches with at least one human. Include regression coverage for behavior changes.
 Keep source, release files and documentation consistent when changing the mod.

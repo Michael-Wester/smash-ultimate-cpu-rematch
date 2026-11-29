@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0-preview1 — 2026-11-30
+
+- Allow local 1v1 rematches when both fighters are human.
+- Keep human-versus-CPU support and reject CPU-only matches.
+- Exercise the actual compiled NRO with two independent controllers, including
+  Player 2 requests, split inputs, disconnected input and simultaneous presses.
+- Retain all version, pointer and local-mode checks.
+- Known issue: Pause → Quit during the restarted countdown can crash. The cause
+  remains undiagnosed; this preview does not claim a fix.
+
 ## 0.5.0 — 2026-11-01
 
 Initial repository release. Confirmed by the project owner on their Windows/Eden

@@ -19,7 +19,7 @@ Smash mode identification are based on the public research/code in HewDraw Remix
 
 Copyright remains with the respective HDR contributors. Modifications in this
 package include C++ translation, exact-version gating, unique-match scanning,
-instruction validation, CPU match restriction, input latching, optional logs,
+instruction validation, local 1v1 match restriction, input latching, optional logs,
 standalone binary packaging and host tests.
 
 ## Other references

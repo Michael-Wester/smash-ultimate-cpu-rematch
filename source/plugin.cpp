@@ -161,8 +161,10 @@ static bool eligible_match() {
         if (!info) { status(5); return false; }
         cpus += is_cpu(info) ? 1 : 0;
     }
-    status(cpus == 1 ? 0 : 0x30000ull | cpus);
-    return cpus == 1;
+    // Local 1v1 supports human-versus-human and human-versus-CPU. Retain the
+    // participant validation above and reject a CPU-only match.
+    status(cpus < 2 ? 0 : 0x30000ull | cpus);
+    return cpus < 2;
 }
 
 static bool inspect_retry(Addr& out_state, Addr& out_target) {
@@ -196,7 +198,7 @@ static bool inspect_retry(Addr& out_state, Addr& out_target) {
 static bool request_restart() {
     Addr state = 0, retry = 0;
     if (!inspect_retry(state, retry)) return false;
-    log("Restart requested: local 1v1 CPU match.");
+    log("Restart requested: local 1v1 match.");
     reinterpret_cast<void (*)(const void*)>(retry)(reinterpret_cast<const void*>(state));
     return true;
 }
@@ -245,7 +247,7 @@ static bool symbols() {
 
 extern "C" __attribute__((visibility("default"))) void plugin_main() asm("main");
 extern "C" void plugin_main() {
-    log("CPU Rematch 0.5.0 ARM-validated test build; expected game 13.0.3.", true);
+    log("CPU Rematch 0.6.0-preview1; expected game 13.0.3; countdown-Quit crash unresolved.", true);
     struct Version { char text[16]; } version = {};
     void (*get_version)(Version*) = nullptr;
     if (!resolve(get_version, "_ZN2nn2oe17GetDisplayVersionEPNS0_14DisplayVersionE")) {
@@ -314,5 +316,5 @@ extern "C" void plugin_main() {
     if (!symbols()) { log("Disabled: required game/SDK symbol missing."); return; }
     A64HookFunction(reinterpret_cast<void*>(frame), reinterpret_cast<void*>(frame_hook),
         reinterpret_cast<void**>(&original_frame));
-    log(original_frame ? "Installed. L + R + Y; local human-versus-CPU only." : "Hook installation failed.");
+    log(original_frame ? "Installed. L + R + Y; local 1v1 with at least one human." : "Hook installation failed.");
 }

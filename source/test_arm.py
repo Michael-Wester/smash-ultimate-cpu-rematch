@@ -253,7 +253,7 @@ def main():
             assert 'Eligibility status=0x0000000000010000' in trace
         print('Observed blocked retry as expected; trace captured',flush=True);return
     assert r.retry_calls==1,'shortcut did not reach retry callback; inspect last-arm-trace.log'
-    print('PASS: loaded NRO -> initialization -> mode -> CPU checks -> HID -> pointer chain -> retry callback',flush=True)
+    print('PASS: loaded NRO -> initialization -> mode -> participant checks -> HID -> pointer chain -> retry callback',flush=True)
     for _ in range(200):r.frame(0xc8)
     assert r.retry_calls==1
     r.press();assert r.retry_calls==2
@@ -266,8 +266,10 @@ def main():
     for mode in [0,18,45,58]:
         r.set_mode(mode);r.press();assert r.retry_calls==before
     r.set_mode(1)
-    for cpus in [set(),{0,1}]:
-        r.cpus=cpus;r.press();assert r.retry_calls==before
+    r.cpus=set();r.press();assert r.retry_calls==before+1
+    before=r.retry_calls
+    print('PASS: local human-versus-human match reaches retry callback',flush=True)
+    r.cpus={0,1};r.press();assert r.retry_calls==before
     r.cpus={1};r.results=True;r.press();assert r.retry_calls==before
     r.results=False;r.count=3;r.press();assert r.retry_calls==before
     print('PASS: menus/training/online/wireless/results and wrong participant layouts are rejected',flush=True)

@@ -1,4 +1,36 @@
-# Validation record — CPU Rematch 0.5.0
+# Validation record — CPU Rematch
+
+## 0.6.0-preview1 — automated validation, 2026-11-30
+
+The previous NRO and the actual host eligibility path both rejected a two-human
+local match. The new multiplayer regression failed against v0.5.0 with
+`AssertionError: local human-versus-human match was rejected`, before the fix.
+
+The fixed NRO passes the four existing ARM runtime configurations and a fifth
+two-controller scenario. Either human can trigger a retry; buttons split between
+controllers cannot form the chord. Disconnected input is ignored, simultaneous
+requests produce one retry, and holding the chord does not loop. Human/CPU
+matches still pass; online, training, CPU-only and larger matches remain blocked.
+All four host tests, including the AddressSanitizer mode-output test, pass.
+
+- NRO: 16,384 bytes; BSS: 4,096 bytes.
+- SHA-256: `a1ef57245c8ffdd248147cf65b8051e619404e1139754f2eb5c54dbb26cdc1c6`.
+
+These tests run the compiled plugin against game/SDK mocks. The preview has not
+been tested in Eden with two real players.
+
+### Open crash report
+
+The owner reports a crash when using the mod to restart, then pausing and choosing
+Quit during the new 3–2–1 countdown. The existing simulator does not implement the
+real game's pause-menu Quit operation or scene destruction, so it cannot reproduce
+or determine the cause of that crash. This preview changes match eligibility;
+it does not claim to fix the crash or change retry/quit behavior.
+
+Needed evidence: `sdmc/cpu_rematch.log` and the latest emulator log under Eden's
+`log` directory from a crashed session, copied before the next launch.
+
+## Historical v0.5.0 validation
 
 ## Manual runtime confirmation
 

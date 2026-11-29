@@ -45,6 +45,7 @@ def main():
     ]
     for options in configurations:
         subprocess.run([sys.executable, 'source/test_arm.py', nro, *options], cwd=ROOT, check=True)
+    subprocess.run([sys.executable, 'source/test_multiplayer.py', nro], cwd=ROOT, check=True)
 
 if __name__ == '__main__':
     main()
