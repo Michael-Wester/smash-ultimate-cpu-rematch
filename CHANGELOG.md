@@ -2,6 +2,8 @@
 
 ## 0.6.0-preview6 — 2026-11-30
 
+- Subsequent live result: reset still freezes the current fight before another
+  countdown. Do not recommend preview6; restoring the retry call was insufficient.
 - Restore the validated direct retry call used in preview3. The pause-menu retry
   event introduced in preview4/5 could wait for UI completion during a running
   match; the owner reports preview5 freezing before a new countdown appears.
@@ -12,7 +14,7 @@
 - After a confirmed Quit, execute that native cleanup with a completed UI result,
   including its disconnect/sync child state, before advancing through exit states.
 - The prior replay forced cleanup completion and could not catch the reset stall.
-  Preview6 passes the revised replay; live Eden confirmation is still required.
+  Preview6 passes the revised replay, but the live reset failure remains unresolved.
 
 ## 0.6.0-preview5 — 2026-11-30
 

@@ -1,5 +1,10 @@
 # Reset and countdown Quit — preview6
 
+**Preview6 also fails live:** the owner reports reset freezing on the current
+fight before another countdown, just as preview5 did. Restoring the old native
+retry call did not resolve it. The earlier UI-wait explanation is incomplete.
+The passing replay is insufficient to claim a working fix.
+
 The owner reports preview5 freezing on the current fight when resetting, before
 another countdown appears. Preview6 restores the direct retry call used in the
 owner's working preview3, while retaining the separate countdown-Quit correction
@@ -52,17 +57,27 @@ invalid memory and unexpected queue data.
 
 See [validation details](VALIDATION.md) and [the private replay command](DEVELOPMENT.md).
 
-## One short live check
+## Next evidence — current log, not another build
 
-1. Stop Smash and install preview6, replacing `libcpu_rematch.nro`. Keep one copy.
-2. Start a CPU match, wait for GO and press L + R + Y
-   (Xbox LB + RB + X with the tested mapping).
-3. First check that reset reaches the next countdown. If it freezes here, stop;
-   do not repeat the same test.
-4. If reset works, pause during the new countdown and choose Quit once.
+Do not repeat the same reset test. From the failed preview6 session, stop
+emulation and leave Eden open. Use File → Open Eden Folder, then copy
+`log/eden_log.txt` before launching another game. This must be the current
+preview6 session; the earlier uploaded logs cover preview3 and cannot locate
+this regression. A new executable dump is unnecessary.
 
-If either step fails, stop emulation and attach the current `log/eden_log.txt`
-before another launch overwrites it. A new executable dump is unnecessary.
+The log should establish which build loaded, whether the direct retry call
+returned, whether the original frame update returned and which sequencer state
+and pending counts followed. Those distinguish an installation/build mismatch,
+a blocked call and a continuing but incorrect state transition.
+
+Source comparison confirms preview6 restored the same retry target/argument path
+as preview3. It still differs by the added pause-event hook, sequencer trace reads
+and broader participant eligibility. These are remaining differences to isolate,
+not established causes.
+
+For recovery, install the pinned preview3 ZIP linked in README. It restores the
+previously working reset but retains the earlier countdown-Quit issue; wait for
+GO before pausing to quit. Previews 5/6 remain archived for investigation.
 
 ## Diagnostic markers
 

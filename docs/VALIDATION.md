@@ -2,6 +2,13 @@
 
 ## 0.6.0-preview6 — direct reset restored, 2026-11-30
 
+Subsequent live result: the owner reports the same reset freeze on preview6,
+on the current fight before another countdown appears. The restored direct call
+did not resolve it. The pause-menu UI wait is therefore not a sufficient
+explanation for the current live regression. A current preview6 Eden log is
+needed to verify the loaded build and locate the last completed native transition.
+No new candidate is justified by the existing simulated results alone.
+
 The owner reports preview5 freezing on the current fight when the reset shortcut
 is pressed, before another countdown appears. The prior replay always injected
 completion of OperatorHUDDone, hiding any wait in that phase.
@@ -27,7 +34,8 @@ Five host tests and sixteen standard ARM scenario executions also pass.
 
 UI state, most phase effects, asynchronous completion and SDK/rendering are still
 modeled. This verifies the changed control path and native wait behavior; the
-restored reset and countdown-Quit behavior still need live Eden confirmation.
+live reset still fails despite these passing tests. Countdown-Quit behavior
+cannot be assessed until reset works again.
 
 ## 0.6.0-preview5 — native Quit queue correction candidate, 2026-11-30
 

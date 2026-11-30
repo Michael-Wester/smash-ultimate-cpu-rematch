@@ -3,27 +3,28 @@
 Restart a local fight without returning to character or stage selection.
 Keep the same characters, stage and rules.
 
-**Preview 0.6.0-preview6 supports local matches of 2 to 8 fighters with at least
-one human.** Requires Super Smash Bros. Ultimate **13.0.3** on Eden, with Skyline
-installed. Matches with more than two fighters and the countdown Quit fix have passed
-automated tests and still need a live-game test.
+**Current status: previews 5 and 6 freeze on reset on the owner's Eden setup.**
+They are not recommended. Automated/native replay checks did not capture the
+remaining live failure; there is no verified fix for it yet.
 
-**Reset regression corrected:** the owner reports preview5 freezing on reset
-before a new countdown appears. Preview6 restores the direct retry call that
-worked in preview3, avoiding the pause-menu completion wait introduced in preview4.
-It retains the separate countdown-Quit queue correction and 2–8 fighter support.
-The revised native replay passes; **live Eden confirmation is still needed**.
-See [the short verification steps and evidence](docs/COUNTDOWN_DIAGNOSTICS.md).
+The recovery download below is **preview3**, whose reset worked for the owner.
+It supports local 1v1 with at least one human. Its earlier countdown-Quit issue
+remains: **wait for GO before pausing to quit**.
+
+Requires Super Smash Bros. Ultimate **13.0.3** on Eden with Skyline installed.
+Development source retains experimental 2–8 fighter support and the unconfirmed
+Quit correction. See [the investigation record](docs/COUNTDOWN_DIAGNOSTICS.md).
 
 ## Download and install
 
-**[Download preview6](https://raw.githubusercontent.com/Michael-Wester/smash-ultimate-cpu-rematch/refs/heads/fix/local-versus-rematches/dist/cpu-rematch-13.0.3-v0.6.0-preview6.zip)**
+**[Download preview3 — recover the previously working reset](https://raw.githubusercontent.com/Michael-Wester/smash-ultimate-cpu-rematch/e22536183af9626d52b7a2f178529005dcc5db18/dist/cpu-rematch-13.0.3-v0.6.0-preview3.zip)**
 
 1. Stop Smash completely.
 2. In Eden, select **File → Open Eden Folder**.
 3. Extract the ZIP's `sdmc` folder into that folder, merging folders when asked.
    Replace `libcpu_rematch.nro` and keep only one copy of the plugin.
-4. Start regular local Smash with 2 to 8 fighters, at least one of them human.
+4. With this recovery build, start regular local Smash with two fighters and at
+   least one human.
 
 The installed file should be here, inside your Eden folder:
 
@@ -50,8 +51,8 @@ buttons Eden assigns to **Switch L, R and Y**, all on the same controller.
 
 Use the shortcut after GO or immediately during **GAME!**, before the results
 screen loads. Release it before trying again. The normal reload/countdown still
-plays. Training, online play, CPU-only matches and the results screen remain
-unsupported.
+plays. The recovery build does not support training, online play, CPU-only
+matches, more than two fighters or the results screen.
 
 ## Troubleshooting
 
