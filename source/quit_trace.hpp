@@ -19,6 +19,9 @@ struct QuitTrace {
     unsigned heartbeat = 0;
     uint64_t scene = 0, main_mode = 0, sub_mode = 0;
     uint64_t fighter_count = 0, results = 0, ready = 0;
+    // Battle-sequencer active state (hash40) and pending counts; ~0 if unavailable.
+    uint64_t sequencer_state = ~0ull, commands = ~0ull, queued = ~0ull;
+    void (*refresh)() = nullptr; // Fills the sequencer fields just before a snapshot.
 
     void begin_frame() {
         ++frame;
@@ -29,7 +32,7 @@ struct QuitTrace {
         if (lines >= 2048) return;
         ++lines;
         char out[256];
-        const char prefix[] = "[CPU-REMATCH-QUIT-TRACE-preview3] frame=0x";
+        const char prefix[] = "[CPU-REMATCH-QUIT-TRACE-preview4] frame=0x";
         const char hex[] = "0123456789abcdef";
         size_t n = 0;
         for (size_t i = 0; prefix[i]; ++i) out[n++] = prefix[i];
@@ -56,14 +59,18 @@ struct QuitTrace {
     }
 
     void snapshot() {
-        // Cached values already read by normal eligibility logic: no new game
-        // helper calls, object dereferences or filesystem writes here.
+        // No game helper calls or filesystem writes here. Cached values come from
+        // normal eligibility logic; sequencer fields from a validated read-only walk.
+        if (refresh) refresh();
         value("cached.scene", scene);
         value("cached.main", main_mode);
         value("cached.sub", sub_mode);
         value("cached.fighter-count", fighter_count);
         value("cached.results", results);
         value("cached.ready", ready);
+        value("sequencer.state", sequencer_state);
+        value("sequencer.commands", commands);
+        value("sequencer.queued", queued);
     }
 
     void quit_input(const char* label) {

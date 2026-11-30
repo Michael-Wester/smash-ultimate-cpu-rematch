@@ -3,8 +3,10 @@
 Skyline C++ plugin for Smash Ultimate 13.0.3 on Eden. Read README.md for supported
 behavior and docs/DEVELOPMENT.md for setup and validation commands.
 
-- Preserve exact-version checks, memory validation and local 1v1 restrictions.
-  Matches may have one or two humans; CPU-only and online matches remain blocked.
+- Preserve exact-version checks, memory validation and local-match restrictions.
+  Matches may have 2 to 8 fighters with at least one human; CPU-only, training and
+  online matches remain blocked. Restarts use the native retry event; keep its
+  layout checks and the preview3 fallback.
 - The released NRO and install ZIP are tracked intentionally; keep intermediate
   output in ignored `build/`. Update release artifacts only after validation.
 - Stage new files, then run `python scripts/check_repository.py` and

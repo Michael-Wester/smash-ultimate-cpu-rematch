@@ -31,7 +31,16 @@ class Runtime:
     RO=0x3398000
     DATA=0x4f17000
     STOP=SDK+0xff000
-    def __init__(self, path, sub_width=8, vtable_data=False, game_base=None, plugin_base=None):
+    # 13.0.3 battle sequencer (see docs/COUNTDOWN_DIAGNOSTICS.md).
+    SEQ_VTABLE=0x506c088
+    SEQ_RETRY=0x14d7770
+    SEQ_EVENT=0x14d7ef0
+    SEQ_EVENT_RETRY=0x14d7f90
+    # Real 13.0.3 words at module+0x14d7f00: read event type, compare retry ID.
+    EVENT_COMPARE=[0xf9400028,0xf9400908,0xaa0003f3,0xaa0103e0,0xd63f0100,
+        0xd28d46a8,0xf2aa0f28,0xf2c00308,0xeb08001f,0x54000360]
+    def __init__(self, path, sub_width=8, vtable_data=False, game_base=None, plugin_base=None,
+            native=False):
         if game_base is not None:self.GAME=game_base
         if plugin_base is not None:self.PLUGIN=plugin_base
         self.uc=Uc(UC_ARCH_ARM64,UC_MODE_ARM)
@@ -48,6 +57,7 @@ class Runtime:
         self.uc.reg_write(UC_ARM64_REG_SP,self.STACK+0xff000)
         self.stubs={}; self.names={}; self.logs=[]; self.files={}
         self.hook=None; self.retry_calls=0; self.original_calls=0
+        self.native=native; self.native_calls=0; self.legacy_calls=0; self.pending_at_retry=[]
         self.buttons=0; self.controller_id=0; self.style=1
         self.connected=True; self.ready=True; self.results=False
         self.count=2; self.cpus={1}; self.main_mode=1; self.sub_mode=0
@@ -58,11 +68,13 @@ class Runtime:
         self.manager=self.HEAP+0x1000
         self.state=self.HEAP+0x4000
         self.vtable=self.GAME+(self.DATA+0x2000 if vtable_data else self.RO+0x2000)
+        if native:self.vtable=self.GAME+self.SEQ_VTABLE;self.RETRY=self.SEQ_RETRY
         self.write64(self.manager_slot,self.manager)
         self.restore_chain()
         self.write64(self.state,self.vtable)
         self.write64(self.vtable+40,self.GAME+self.RETRY)
         self.uc.mem_write(self.GAME+self.RETRY,struct.pack('<I',0xd65f03c0))
+        if native:self.install_sequencer()
         self.install_mode()
         frame=[0xd101c3ff,0xf9000bfb,0xa90267fa,0xa9035ff8,0xa90457f6,0xa9054ff4,0xa9067bfd,0x910183fd,0xf940900b]
         mode=[0xf85103a8,0xf9400108,0xb89483a2,0x8b140100]
@@ -75,6 +87,21 @@ class Runtime:
         self.uc.hook_add(UC_HOOK_CODE,self.retry_hook,begin=self.GAME+self.RETRY,end=self.GAME+self.RETRY)
         self.uc.hook_add(UC_HOOK_INTR,self.svc_hook)
 
+    def install_sequencer(self):
+        # Mock event handler: real compare words, then return 0/1 like the game.
+        self.write64(self.vtable+18*8,self.GAME+self.SEQ_EVENT)
+        prologue=[0xa9be7bfd,0xf9000bf3,0x910003fd,0xd503201f] # stp; str x19; mov x29,sp; nop
+        epilogue=[0xf9400bf3,0xa8c27bfd,0xd65f03c0]           # ldr x19; ldp; ret
+        self.uc.mem_write(self.GAME+self.SEQ_EVENT,struct.pack('<4I',*prologue))
+        self.uc.mem_write(self.GAME+self.SEQ_EVENT+0x10,struct.pack('<10I',*self.EVENT_COMPARE))
+        self.uc.mem_write(self.GAME+self.SEQ_EVENT+0x38,struct.pack('<4I',0x52800000,*epilogue))
+        self.uc.mem_write(self.GAME+self.SEQ_EVENT_RETRY,struct.pack('<4I',0x52800020,*epilogue))
+        self.uc.hook_add(UC_HOOK_CODE,self.native_hook,begin=self.GAME+self.SEQ_EVENT_RETRY,
+            end=self.GAME+self.SEQ_EVENT_RETRY)
+    def native_hook(self,uc,address,size,data):
+        assert uc.reg_read(UC_ARM64_REG_X19)==self.state
+        self.pending_at_retry.append((self.read64(self.state+0x120),self.read64(self.state+0xe8)))
+        self.native_calls+=1;self.retry_calls+=1
     def write32(self,p,n): self.uc.mem_write(p,struct.pack('<I',n&0xffffffff))
     def write64(self,p,n): self.uc.mem_write(p,struct.pack('<Q',n&0xffffffffffffffff))
     def read32(self,p): return u32(self.uc.mem_read(p,4))
@@ -156,7 +183,7 @@ class Runtime:
         self.stubs[address]()
     def retry_hook(self,uc,address,size,data):
         assert self.reg(0)==self.state
-        self.retry_calls+=1
+        self.legacy_calls+=1;self.retry_calls+=1
     def region(self,address):
         for base,size,permission in [
             (self.PLUGIN,page(self.plugin_size),7),(self.SDK,0x100000,5),
@@ -235,12 +262,13 @@ def main():
     parser.add_argument('--controller-id',type=int,default=0)
     parser.add_argument('--game-base',type=lambda s:int(s,0))
     parser.add_argument('--plugin-base',type=lambda s:int(s,0))
+    parser.add_argument('--native',action='store_true')
     args=parser.parse_args()
     r=Runtime(args.nro,sub_width=args.sub_width,vtable_data=args.vtable_data,
-        game_base=args.game_base,plugin_base=args.plugin_base)
+        game_base=args.game_base,plugin_base=args.plugin_base,native=args.native)
     r.style=args.pad_style;r.controller_id=args.controller_id
     r.start();r.press()
-    label='data' if args.vtable_data else 'rodata'
+    label='native' if args.native else 'data' if args.vtable_data else 'rodata'
     folder='compiled-plugin'
     suffix=f'{folder}-{label}-pad{args.pad_style}-{args.controller_id}-width{args.sub_width}'
     Path(f'arm-trace-{suffix}.log').write_text(''.join(r.logs))
@@ -271,7 +299,9 @@ def main():
     print('PASS: local human-versus-human match reaches retry callback',flush=True)
     r.cpus={0,1};r.press();assert r.retry_calls==before
     r.cpus={1};r.results=True;r.press();assert r.retry_calls==before
-    r.results=False;r.count=3;r.press();assert r.retry_calls==before
+    r.results=False
+    for count in [0,1,9]:
+        r.count=count;r.press();assert r.retry_calls==before
     print('PASS: menus/training/online/wireless/results and wrong participant layouts are rejected',flush=True)
     r.count=2;r.connected=False;r.press();assert r.retry_calls==before
     r.connected=True;r.ready=False;r.set_mode(0);r.frame();r.set_mode(1);r.press();assert r.retry_calls==before
@@ -284,6 +314,7 @@ def main():
     r.restore_chain()
     for _ in range(181):r.frame()
     r.write64(r.vtable+40,r.HEAP+0x10000);r.press();assert r.retry_calls==before
+    assert (r.native_calls==0)!=(r.legacy_calls==0),'native and legacy paths were mixed'
     print('PASS: unmapped pointer chain and non-game retry targets are rejected',flush=True)
     native_records=''.join(line for line in r.logs if line.startswith('[CPU-REMATCH-DIAG-'))
     assert r.files['log'].decode()==native_records,'file and emulator diagnostics diverged'

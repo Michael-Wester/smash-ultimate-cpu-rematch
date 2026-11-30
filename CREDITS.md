@@ -19,7 +19,7 @@ Smash mode identification are based on the public research/code in HewDraw Remix
 
 Copyright remains with the respective HDR contributors. Modifications in this
 package include C++ translation, exact-version gating, unique-match scanning,
-instruction validation, local 1v1 match restriction, input latching, optional logs,
+instruction validation, local-match restrictions, input latching, optional logs,
 standalone binary packaging and host tests.
 
 ## Other references
@@ -90,8 +90,9 @@ analysis table; this does not prove the actual battle-state vtable's location:
 https://github.com/Atamol/ssbu-xref-db/blob/main/tables/vtables.csv
 
 The included ARM harness is original test code. Unicorn 2.1.4 is an external test
-dependency and is not bundled. No proprietary game code/assets are included in the
-harness. All game and SDK behavior used in it is a simulation; limitations are
+dependency and is not bundled. Apart from short instruction signatures, which the
+plugin also uses to validate the game layout, no game code or assets are included
+in the harness. All game and SDK behavior used in it is a simulation; limitations are
 listed in docs/VALIDATION.md.
 
 ### Original frame call-through
@@ -103,3 +104,10 @@ https://github.com/HDR-Development/HewDraw-Remix/blob/73eceada689d434fa151cee140
 Preview3 removes an early return that skipped the original update when requesting
 a retry. Its lifecycle regression and retained trace code are original project
 code. Live-game countdown Quit behavior remains to be verified.
+
+### Native retry event
+
+Preview4's battle-sequencer layout, state names and retry event come from this
+project's own static analysis of the 13.0.3 main executable supplied by the owner.
+The executable and the analysis tooling are not distributed. The plugin and
+harness contain only the offsets, the event ID and a ten-word instruction signature.

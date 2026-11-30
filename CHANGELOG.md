@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.6.0-preview4 — 2026-11-30
+
+- Candidate fix for the countdown Quit freeze. Restart by sending the battle
+  sequencer the game's own retry event, which runs `StateOperatorHUDDone` before
+  `StateRetryPreparations`. Earlier previews called the result-screen Retry
+  action directly, which skips that teardown. Derived from the 13.0.3 executable.
+- Clear pending sequencer commands and queued states first, as the game's own
+  retry does, so rematches during GAME! keep working.
+- Verify the sequencer vtable, both methods and the event-compare instructions;
+  otherwise fall back to the preview3 call and log it.
+- Support local matches of 2 to 8 fighters with at least one human. CPU-only,
+  online and training matches remain blocked.
+- Add the active sequencer state and queue counts to the bounded Quit trace.
+- Live verification pending for the countdown Quit fix and for matches with
+  more than two fighters.
+
 ## 0.6.0-preview3 — 2026-11-30
 
 - Restore the original game update on the frame that requests a rematch.

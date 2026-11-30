@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the compiled rematch hook with two independent local controllers.
+"""Run the compiled rematch hook with independent local controllers.
 
 Game and SDK behavior is mocked; this does not run Eden or reproduce its crash.
 SPDX-License-Identifier: AGPL-3.0-or-later
@@ -76,11 +76,19 @@ def main():
     r.inputs(first=0xc8)
     assert r.retry_calls == 3, 'CPU-only match allowed a restart'
     r.cpus = set()
-    r.count = 3
+    r.count = 9
     r.inputs()
     r.inputs(first=0xc8)
-    assert r.retry_calls == 3, 'match with more than two fighters allowed a restart'
-    print('PASS: online, training, CPU-only and larger matches remain blocked')
+    assert r.retry_calls == 3, 'match with more than eight fighters allowed a restart'
+    r.count = 4
+    r.pads[2] = (1, 0, True)
+    r.pads[3] = (1, 0, True)
+    r.release_and_wait()
+    r.pads[3] = (1, 0xc8, True)
+    r.frame()
+    assert r.retry_calls == 4, 'Player 4 could not restart a four-human match'
+    print('PASS: online, training, CPU-only and over-eight matches remain blocked;')
+    print('PASS: Player 4 can restart a four-human match')
 
 
 if __name__ == '__main__':

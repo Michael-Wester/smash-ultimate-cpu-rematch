@@ -42,12 +42,14 @@ def main():
         ['--vtable-data', '--pad-style', '4', '--controller-id', '1', '--sub-width', '4',
          '--game-base', '0x7100000000', '--plugin-base', '0x5000000000'],
         ['--pad-style', '2', '--controller-id', '32'],
+        ['--native'],
     ]
     for options in configurations:
         subprocess.run([sys.executable, 'source/test_arm.py', nro, *options], cwd=ROOT, check=True)
     subprocess.run([sys.executable, 'source/test_multiplayer.py', nro], cwd=ROOT, check=True)
     subprocess.run([sys.executable, 'source/test_quit_diagnostics.py', nro], cwd=ROOT, check=True)
     subprocess.run([sys.executable, 'source/test_frame_lifecycle.py', nro], cwd=ROOT, check=True)
+    subprocess.run([sys.executable, 'source/test_native_retry.py', nro], cwd=ROOT, check=True)
 
 if __name__ == '__main__':
     main()

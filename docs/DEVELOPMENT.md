@@ -28,13 +28,15 @@ sha256sum --check SHA256SUMS.txt
 
 The repository check reads tracked files. Stage new files with `git add` first.
 The plugin runner rebuilds the NRO, runs five host tests (including an
-AddressSanitizer test) and executes the compiled ARM plugin in four simulated
-runtime configurations, then tests two independent local controllers and verifies call-location markers
+AddressSanitizer test) and executes the compiled ARM plugin in five simulated
+runtime configurations, then tests independent local controllers and verifies call-location markers
 using three controlled mock stalls and a continuing-callback/restart sequence.
-A final compiled-NRO test verifies that every incoming frame calls the original
-update once, including frames that request a retry. It finds
-the Zig executable supplied by `ziglang`
-automatically; alternatively pass `--zig /path/to/zig`.
+A compiled-NRO test verifies that every incoming frame calls the original
+update once, including frames that request a retry. A native-retry test runs the
+real 13.0.3 event-compare instructions against the plugin's compiled retry event,
+checks the GAME!-time queue clear and legacy fallback, and covers 3 to 8 fighters.
+The runner finds the Zig executable supplied by `ziglang` automatically;
+alternatively pass `--zig /path/to/zig`.
 
 The checksum compares the rebuilt NRO with the checked-in preview binary. An
 intentional source change may require a new binary, checksum and install ZIP.
@@ -57,5 +59,5 @@ Intermediate ELF files and a build manifest go in ignored `build/`.
 
 Open a pull request describing the problem, the resulting behavior and the
 checks you ran. Preserve the version and memory checks and keep changes scoped
-to regular local 1v1 matches with at least one human. Include regression coverage for behavior changes.
+to regular local matches of 2 to 8 fighters with at least one human. Include regression coverage for behavior changes.
 Keep source, release files and documentation consistent when changing the mod.

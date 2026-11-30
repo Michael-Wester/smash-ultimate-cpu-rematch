@@ -10,7 +10,11 @@ from test_arm import Runtime
 
 
 def main():
-    r = Runtime(sys.argv[1])
+    for native in (False, True):
+        check(Runtime(sys.argv[1], native=native))
+
+
+def check(r):
     r.start()
     r.frame()
     before = r.original_calls
@@ -37,7 +41,8 @@ def main():
     r.frame(0xc8)
     assert r.original_calls == before + 1, 'failed retry validation skipped a game update'
     assert r.retry_calls == 2
-    print('PASS: normal, restart, unsupported and invalid-pointer frames each call the original update once')
+    label = 'native-event' if r.native else 'legacy'
+    print(f'PASS ({label}): normal, restart, unsupported and invalid-pointer frames each call the original update once')
 
 
 if __name__ == '__main__':

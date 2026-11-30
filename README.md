@@ -1,27 +1,29 @@
 # Smash Ultimate Local Rematch
 
-Restart a local 1v1 fight without returning to character or stage selection.
+Restart a local fight without returning to character or stage selection.
 Keep the same characters, stage and rules.
 
-**Preview 0.6.0-preview3 supports human-versus-human and human-versus-CPU matches.**
-Requires Super Smash Bros. Ultimate **13.0.3** on Eden, with Skyline installed.
-The new two-human support has passed automated tests and still needs a live-game test.
+**Preview 0.6.0-preview4 supports local matches of 2 to 8 fighters with at least
+one human.** Requires Super Smash Bros. Ultimate **13.0.3** on Eden, with Skyline
+installed. Matches with more than two fighters and the countdown Quit fix have passed
+automated tests and still need a live-game test.
 
-**Known freeze:** after a mod restart, pausing and choosing Quit during the
-3–2–1 countdown can leave Smash frozen while Eden stays open. The owner reports
-that the rematch shortcut recovers it. **Preview3 was tested and still freezes.**
-Wait until GO before pausing to quit; the owner reports that this works.
-The exact cause remains unresolved. See [the investigation record](docs/COUNTDOWN_DIAGNOSTICS.md).
+**Countdown Quit freeze, candidate fix:** earlier previews could leave Smash frozen
+after a mod restart if you paused and chose Quit during the 3–2–1 countdown.
+Preview4 restarts through the game's own retry sequence instead of the
+result-screen Retry action used before. See [the investigation record](docs/COUNTDOWN_DIAGNOSTICS.md).
+If it still freezes, the rematch shortcut recovers it. Please send the logs
+described below.
 
 ## Download and install
 
-**[Download preview3 — countdown Quit issue unresolved](https://raw.githubusercontent.com/Michael-Wester/smash-ultimate-cpu-rematch/refs/heads/fix/local-versus-rematches/dist/cpu-rematch-13.0.3-v0.6.0-preview3.zip)**
+**[Download preview4](https://raw.githubusercontent.com/Michael-Wester/smash-ultimate-cpu-rematch/refs/heads/fix/local-versus-rematches/dist/cpu-rematch-13.0.3-v0.6.0-preview4.zip)**
 
 1. Stop Smash completely.
 2. In Eden, select **File → Open Eden Folder**.
 3. Extract the ZIP's `sdmc` folder into that folder, merging folders when asked.
    Replace `libcpu_rematch.nro` and keep only one copy of the plugin.
-4. Start regular local Smash with two fighters: two humans, or one human and one CPU.
+4. Start regular local Smash with 2 to 8 fighters, at least one of them human.
 
 The installed file should be here, inside your Eden folder:
 
@@ -36,7 +38,7 @@ above. ARCropolis is not required.
 
 ## How to rematch
 
-Either player can hold the two shoulder buttons and tap the face button:
+Any human player can hold the two shoulder buttons and tap the face button:
 
 | Controller | Shortcut |
 | --- | --- |
@@ -48,8 +50,8 @@ buttons Eden assigns to **Switch L, R and Y**, all on the same controller.
 
 Use the shortcut after GO or immediately during **GAME!**, before the results
 screen loads. Release it before trying again. The normal reload/countdown still
-plays. Training, online play, CPU-only matches, matches with more than two
-fighters and the results screen remain unsupported.
+plays. Training, online play, CPU-only matches and the results screen remain
+unsupported.
 
 ## Troubleshooting
 

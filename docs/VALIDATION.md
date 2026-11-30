@@ -1,5 +1,37 @@
 # Validation record — CPU Rematch
 
+## 0.6.0-preview4 — native retry event; 2–8 fighters, 2026-11-30
+
+Static analysis of the owner's decompressed 13.0.3 main NSO identified the mod's
+retry target as the battle sequencer's result-screen Retry method. The game's own
+retry event additionally runs `StateOperatorHUDDone`. Details and offsets are in
+[the investigation record](COUNTDOWN_DIAGNOSTICS.md). The real 13.0.3 event handler
+and Retry method were executed from that dump in Unicorn with a mock sequencer.
+With the plugin's event ID, the handler queues `OperatorHUDDone` followed by the
+same five states that Retry queues. This used game code locally and is not
+reproducible from this repository.
+
+Repository checks: five host tests and fifteen compiled-NRO executions pass.
+
+- Five runtime configurations, including the new native-sequencer mock.
+- Independent controllers, now including Player 4 in a four-human match.
+- Three controlled-stall probes, and a Quit-trace probe that also checks the
+  sequencer state fields.
+- The lifecycle regression, in both legacy and native modes.
+- A native-retry test. It runs the ten real 13.0.3 event-compare instructions
+  against the plugin's compiled event, checks the queue clear, checks 3/4/8-fighter
+  acceptance, rejects CPU-only and out-of-range counts, and checks the legacy
+  fallback for a changed instruction or handler.
+
+The released preview3 NRO fails the native-retry test with
+`native retry event was not dispatched`.
+
+- NRO: 24,576 bytes; BSS: 4,096 bytes.
+- SHA-256: `fad19cd829a6ed4b74847462f026244aa14918300ccb484369d38aab8a9a26d8`.
+
+Not verified live: the countdown Quit fix and matches with more than two fighters.
+The tests mock the sequencer after the event and do not run Smash's states.
+
 ## 0.6.0-preview3 — lifecycle corrected; Quit softlock persists, 2026-11-30
 
 The owner tested preview3 and reports the same freeze. The supplied log confirms
