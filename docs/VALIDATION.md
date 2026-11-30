@@ -1,5 +1,47 @@
 # Validation record — CPU Rematch
 
+## 0.6.0-preview5 — native Quit queue correction candidate, 2026-11-30
+
+The owner supplied a private 13.0.3 decompressed main executable after preview3
+failed live testing. Its build ID and native code confirm the existing frame,
+state-root and retry offsets. Preview5 retains preview4's native retry event,
+its initial OperatorHUDDone cleanup and 2–8 fighter support. Its final retry
+states are RetryPreparations, WaitForSyncWhenBeginning, SetupCamera,
+AppearanceProduction and Melee. Native
+pause-menu Quit appends its exit sequence without clearing an unconsumed tail.
+
+The optional replay executes that retry routine, pause action dispatcher, event
+handler and queue processor from the supplied executable together with the
+compiled plugin. At AppearanceProduction with Melee still queued, both preview3
+and preview4 enter Melee after Quit and leave the exit sequence behind it. This
+is a replay result, not a report of live preview4 failure. The assertion fails with
+`countdown Quit re-entered a battle phase before exit cleanup`.
+
+Preview5 discards only an exact, nonempty suffix of those five retry states,
+after validating the native Quit event, current retry scene, local match and
+deque/memory bounds. The native handler then appends its unchanged exit sequence.
+The replay passes at four retry phases and with an empty queue after Melee starts;
+each run advances through OperatorHUDDone, ApplyParameters, Result,
+WaitForSyncWhenEnding, FadeOutWhenEnding and Exit.
+
+The standard suite passes five host tests and sixteen ARM startup/scenario runs.
+The new guard regression covers all five suffixes, a block boundary, unrelated
+events, other scenes, unsupported matches, malformed metadata/pointers and exact
+original-call/return behavior. The existing two-controller and frame lifecycle
+checks pass. The dispatcher fingerprint is required before installing the Quit
+correction hook. Unknown layouts retain preview4's retry/fallback behavior.
+
+- NRO: 24,576 bytes; BSS: 4,096 bytes.
+- SHA-256: `ea34c2994541985e87286a5e995b9c63b5abc2eac41df9594e635f62f9de1d74`.
+
+This is stronger evidence than a mock-only test: native queue operations and
+dispatch decisions execute real game instructions. Asynchronous phase completion,
+enter/exit effects, renderer and SDK behavior are still modeled. The replay does
+not prove the exact live countdown phase or reproduce the entire visible freeze.
+The queue defect is consistent with the reported recovery and timing; a live
+Eden check is still required before claiming the user's softlock is fixed.
+No game executables, disassemblies or user logs are committed or bundled.
+
 ## 0.6.0-preview4 — native retry event; 2–8 fighters, 2026-11-30
 
 Static analysis of the owner's decompressed 13.0.3 main NSO identified the mod's

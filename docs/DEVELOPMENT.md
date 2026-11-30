@@ -31,8 +31,9 @@ The plugin runner rebuilds the NRO, runs five host tests (including an
 AddressSanitizer test) and executes the compiled ARM plugin in five simulated
 runtime configurations, then tests independent local controllers and verifies call-location markers
 using three controlled mock stalls and a continuing-callback/restart sequence.
-A compiled-NRO test verifies that every incoming frame calls the original
-update once, including frames that request a retry. A native-retry test runs the
+Additional compiled-NRO tests verify that every incoming frame calls the original
+update once and that the Quit correction respects event, scene, match and memory
+guards, including retry tails spanning two deque blocks. A native-retry test runs the
 real 13.0.3 event-compare instructions against the plugin's compiled retry event,
 checks the GAME!-time queue clear and legacy fallback, and covers 3 to 8 fighters.
 The runner finds the Zig executable supplied by `ziglang` automatically;
@@ -41,7 +42,28 @@ alternatively pass `--zig /path/to/zig`.
 The checksum compares the rebuilt NRO with the checked-in preview binary. An
 intentional source change may require a new binary, checksum and install ZIP.
 Review [validation notes](VALIDATION.md) before claiming game compatibility:
-the automated checks use mocked game/SDK behavior and do not run Eden or Smash.
+the standard automated checks use mocked game/SDK behavior and do not run Eden.
+
+## Optional native Quit replay
+
+With an owner's privately supplied **13.0.3 Eden decompressed main NSO dump**:
+
+```sh
+.venv/bin/python source/test_native_quit.py \
+  sdmc/atmosphere/contents/01006A800016E000/romfs/skyline/plugins/libcpu_rematch.nro \
+  /private/path/main-730C2141EEBF9885E4857E7E50EAE441D46925DF.nso
+```
+
+The replay checks the build ID, relocates the supplied image in memory and runs
+the native retry routine, pause action dispatcher, scene event handler and queue
+processor together with the compiled plugin. It models asynchronous completion,
+phase enter/exit, SDK calls and the UI's confirmed Quit result. It checks the
+resulting native state transitions, not rendered countdown timing or full Eden
+behavior. The executable is neither included nor downloaded by this project;
+this replay is separate from CI. Keep dumps outside the repository.
+
+Run the same command with the preview3 or preview4 NRO to see the failing transition:
+`countdown Quit re-entered a battle phase before exit cleanup`.
 
 ## Build only
 

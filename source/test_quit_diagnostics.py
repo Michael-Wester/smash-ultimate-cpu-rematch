@@ -31,7 +31,7 @@ def check(nro, kind, symbol, expected):
         pass
     else:
         raise AssertionError(f'{kind}: simulated stall did not occur')
-    records = [line for line in r.logs if line.startswith('[CPU-REMATCH-QUIT-TRACE-preview4]')]
+    records = [line for line in r.logs if line.startswith('[CPU-REMATCH-QUIT-TRACE-preview5]')]
     assert records, f'{kind}: no call-location markers'
     assert any('input.L+R+A-after-restart' in line for line in records), records
     assert records[-1].rstrip().endswith(expected), records[-1]

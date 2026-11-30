@@ -23,7 +23,7 @@ static void log(const char* message, bool truncate = false) {
     if (truncate) lines = 0;
     if (++lines > 512) return;
     char line[512];
-    const char prefix[] = "[CPU-REMATCH-DIAG-v06-preview4] ";
+    const char prefix[] = "[CPU-REMATCH-DIAG-v06-preview5] ";
     size_t n = 0;
     for (size_t i = 0; prefix[i]; ++i) line[n++] = prefix[i];
     for (size_t i = 0; message[i] && n + 1 < sizeof(line); ++i) line[n++] = message[i];

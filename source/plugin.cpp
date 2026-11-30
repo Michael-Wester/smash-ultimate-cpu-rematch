@@ -17,6 +17,7 @@ using U32 = uint32_t;
 using U64 = uint64_t;
 using Addr = uintptr_t;
 using Frame = void (*)(U64);
+using PauseEvent = bool (*)(U64, const void*, U64);
 using Mode = void (*)(U32*, U32*);
 using Count = int (*)(void*);
 using Entry = int (*)(void*, int);
@@ -34,6 +35,8 @@ using NpadRead = void (*)(NpadState*, const U32*);
 using NpadStyle = U32 (*)(const U32*);
 
 static Frame original_frame;
+static PauseEvent original_pause_event;
+static Addr last_retry_state;
 static Mode get_mode;
 static Count entry_count;
 static Entry entry_id;
@@ -84,6 +87,14 @@ static const U32 STATE_PATTERN[] = {
     0xb9401408, 0xaa0103f4, 0xaa0003f3, 0x7100051f
 };
 static const U32 MODE_PATTERN[] = {0xf85103a8, 0xf9400108, 0xb89483a2, 0x8b140100};
+// Verified against the owner's 13.0.3 executable. This is the native pause-event
+// dispatcher, not an input shortcut or a generic scene transition hook.
+static constexpr Addr PAUSE_EVENT_OFFSET = 0x14d7ef0;
+static const U32 PAUSE_EVENT_PATTERN[] = {
+    0xa9bd57f6, 0xa9014ff4, 0xa9027bfd, 0x910083fd,
+    0xf9400028, 0xf9400908, 0xaa0003f3, 0xaa0103e0,
+    0xd63f0100, 0xd28d46a8, 0xf2aa0f28, 0xf2c00308
+};
 
 // Battle-sequencer layout read from the decompressed 13.0.3 main executable
 // (build ID 730C2141EEBF9885E4857E7E50EAE441D46925DF). Offsets are module-relative.
@@ -277,7 +288,10 @@ static Addr native_retry_handler(Addr state, Addr retry) {
     if (handler != text_start + SEQUENCER_EVENT) return 0;
     const Addr compare = text_start + SEQUENCER_EVENT_COMPARE;
     if (!mapped(compare, sizeof(EVENT_COMPARE_PATTERN), 5)) return 0;
-    for (size_t i = 0; i < sizeof(EVENT_COMPARE_PATTERN) / sizeof(U32); ++i)
+    // Our entry detour may replace the first two words of this compare region.
+    // Those words were checked in PAUSE_EVENT_PATTERN before installing it.
+    const size_t first_word = original_pause_event ? 2 : 0;
+    for (size_t i = first_word; i < sizeof(EVENT_COMPARE_PATTERN) / sizeof(U32); ++i)
         if (reinterpret_cast<const U32*>(compare)[i] != EVENT_COMPARE_PATTERN[i]) return 0;
     // Command and state-queue counters are written below; require read/write.
     if (!mapped(state, CURRENT_STATE + sizeof(U64), 3)) return 0;
@@ -315,6 +329,7 @@ static bool request_restart() {
         // Unexpected layout: keep the previous behavior rather than refusing.
         log("Restart requested (legacy result-screen retry; sequencer layout not recognized).");
         reinterpret_cast<void (*)(const void*)>(retry)(reinterpret_cast<const void*>(state));
+        last_retry_state = state;
         quit_trace.phase("retry.return");
         return true;
     }
@@ -339,6 +354,71 @@ static bool request_restart() {
         reinterpret_cast<const void*>(state), RETRY_EVENT);
     quit_trace.phase("retry.return");
     if (!handled) log("Native retry event was not handled.");
+    if (handled) last_retry_state = state;
+    return handled;
+}
+
+static bool discard_retry_tail(Addr scene) {
+    // The final five native retry states. Pause -> Quit appends its exit
+    // states without removing an unconsumed retry tail, so it can re-enter Melee
+    // before reaching exit cleanup. Only discard an exact, nonempty suffix.
+    static constexpr Addr globals[] = {0x52c3730, 0x52c36d8, 0x52c3378, 0x52c36e8, 0x52c3380};
+    if ((scene & 7) || !mapped(scene, 0xf0, 3)) return false;
+    const auto fields = reinterpret_cast<const Addr*>(scene);
+    const Addr first = fields[0xc0 / 8], begin = fields[0xc8 / 8];
+    const Addr end = fields[0xd0 / 8], cap = fields[0xd8 / 8];
+    const Addr head = fields[0xe0 / 8], count = fields[0xe8 / 8];
+    if (!count || count > 5 || (first & 7) || (begin & 7) || (end & 7) || (cap & 7) ||
+        !first || begin < first || end <= begin || cap < end || (end - begin) / 8 > 8 ||
+        head >= (end - begin) / 8 * 512 || count > (end - begin) / 8 * 512 - head)
+        return false;
+    if (cap - first > 4096 || !mapped(first, cap - first, 3)) return false;
+    for (Addr i = 0; i < count; ++i) {
+        const Addr map_slot = begin + ((head + i) / 512) * 8;
+        if (!mapped(map_slot, sizeof(Addr))) return false;
+        const Addr block = *reinterpret_cast<const Addr*>(map_slot);
+        const Addr offset = ((head + i) % 512) * 8;
+        if (!block || (block & 7) || block > ~Addr(0) - offset || !mapped(block + offset, 8, 3)) return false;
+        const Addr global = text_start + globals[5 - count + i];
+        if (!mapped(global, 8)) return false;
+        const U64 expected = *reinterpret_cast<const U64*>(global);
+        const U64 actual = *reinterpret_cast<const U64*>(block + offset);
+        if (!expected || actual != expected) {
+            log_value("Quit unexpected pending state", actual);
+            log_value("Quit expected retry-tail state", expected);
+            return false;
+        }
+    }
+    // Elements are trivial Hash40 values. Retain the allocated map, blocks and
+    // head; the native deque's append path handles any required capacity growth.
+    *reinterpret_cast<Addr*>(scene + 0xe8) = 0;
+    log_value("Quit discarded pending retry states", count);
+    return true;
+}
+
+static bool pause_event_hook(U64 scene, const void* event, U64 argument) {
+    const Addr at = reinterpret_cast<Addr>(event);
+    // Native pause events use this 16-byte object and a getter for its second
+    // word. Validate the class as well as the Quit event ID before reading it.
+    const bool known_event = at && !(at & 7) && mapped(at, 16) &&
+        *reinterpret_cast<const Addr*>(at) == text_start + 0x506a6e8;
+    const U64 event_id = known_event ? *reinterpret_cast<const U64*>(at + 8) : 0;
+    const bool quit = known_event && event_id == 0x17b9f91978ull;
+    if (last_retry_state && known_event) {
+        log_value("Native pause event", event_id);
+        log_value("Pause event scene", scene);
+        log_value("Last mod retry scene", last_retry_state);
+        if (!(scene & 7) && mapped(scene, 0x130)) {
+            log_value("Pause pending state count", *reinterpret_cast<const U64*>(scene + 0xe8));
+            log_value("Pause active state", *reinterpret_cast<const U64*>(scene + 0x128));
+        }
+    }
+    if (quit && last_retry_state == scene && eligible_match()) {
+        Addr state = 0, target = 0;
+        if (inspect_retry(state, target) && state == scene) discard_retry_tail(state);
+    }
+    const bool handled = original_pause_event(scene, event, argument);
+    if (quit && handled && last_retry_state == scene) last_retry_state = 0;
     return handled;
 }
 
@@ -350,6 +430,7 @@ static void frame_hook(U64 scene) {
     if (!entered) { log("Frame hook entered."); entered = true; }
     quit_trace.phase("eligibility.enter");
     const bool eligible = eligible_match();
+    if (quit_trace.main_mode != 1 || quit_trace.results == 1) last_retry_state = 0;
     quit_trace.phase("eligibility.return");
     quit_trace.phase("chord.enter");
     const bool chord = eligible && chord_down();
@@ -400,7 +481,7 @@ static bool symbols() {
 
 extern "C" __attribute__((visibility("default"))) void plugin_main() asm("main");
 extern "C" void plugin_main() {
-    log("CPU Rematch 0.6.0-preview4 CANDIDATE; game 13.0.3; native retry event; 2-8 fighters.", true);
+    log("CPU Rematch 0.6.0-preview5 CANDIDATE; game 13.0.3; native retry; Quit queue correction; 2-8 fighters.", true);
     struct Version { char text[16]; } version = {};
     void (*get_version)(Version*) = nullptr;
     if (!resolve(get_version, "_ZN2nn2oe17GetDisplayVersionEPNS0_14DisplayVersionE")) {
@@ -467,6 +548,23 @@ extern "C" void plugin_main() {
     }
     get_mode = reinterpret_cast<Mode>(mode_fn);
     if (!symbols()) { log("Disabled: required game/SDK symbol missing."); return; }
+    const Addr pause_dispatch = text_start + PAUSE_EVENT_OFFSET;
+    bool pause_layout = true;
+    if (pause_dispatch > ro_start || sizeof(PAUSE_EVENT_PATTERN) > ro_start - pause_dispatch ||
+        !mapped(pause_dispatch, sizeof(PAUSE_EVENT_PATTERN), 4)) {
+        pause_layout = false;
+    }
+    for (size_t i = 0; pause_layout && i < sizeof(PAUSE_EVENT_PATTERN) / sizeof(U32); ++i) {
+        if (reinterpret_cast<const U32*>(pause_dispatch)[i] != PAUSE_EVENT_PATTERN[i]) {
+            pause_layout = false;
+        }
+    }
+    original_pause_event = nullptr;
+    if (pause_layout) {
+        A64HookFunction(reinterpret_cast<void*>(pause_dispatch), reinterpret_cast<void*>(pause_event_hook),
+            reinterpret_cast<void**>(&original_pause_event));
+    }
+    if (!original_pause_event) log("Quit correction unavailable: pause-event dispatcher signature or hook differs.");
     quit_trace.refresh = refresh_sequencer_trace;
     A64HookFunction(reinterpret_cast<void*>(frame), reinterpret_cast<void*>(frame_hook),
         reinterpret_cast<void**>(&original_frame));

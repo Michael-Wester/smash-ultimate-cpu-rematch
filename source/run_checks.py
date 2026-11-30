@@ -49,6 +49,7 @@ def main():
     subprocess.run([sys.executable, 'source/test_multiplayer.py', nro], cwd=ROOT, check=True)
     subprocess.run([sys.executable, 'source/test_quit_diagnostics.py', nro], cwd=ROOT, check=True)
     subprocess.run([sys.executable, 'source/test_frame_lifecycle.py', nro], cwd=ROOT, check=True)
+    subprocess.run([sys.executable, 'source/test_countdown_quit.py', nro], cwd=ROOT, check=True)
     subprocess.run([sys.executable, 'source/test_native_retry.py', nro], cwd=ROOT, check=True)
 
 if __name__ == '__main__':

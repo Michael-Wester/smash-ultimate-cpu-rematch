@@ -1,112 +1,91 @@
-# Countdown Quit investigation — preview4 candidate fix
+# Countdown Quit correction — preview5
 
-Reported issue: after a mod restart, Pause → Quit during the new 3–2–1 countdown
-left Smash frozen while Eden kept running. Another rematch recovered it.
-Preview2 and preview3 traces showed every frame callback returning, with the
-game still in the same local battle. Preview3 restored the skipped frame update
-and still froze.
+After a mod restart, Pause → Quit during the new 3–2–1 countdown can leave Smash
+frozen while Eden stays open. Another rematch recovers it; the owner reports
+that quitting after GO works. Preview3 was tested and still has this issue.
+Preview5 retains preview4's native retry cleanup and support for 2–8 fighters.
 
-## What the 13.0.3 executable shows
+## What the executable revealed
 
-The owner supplied Eden's decompressed main NSO for 13.0.3 (build ID
-`730C2141EEBF9885E4857E7E50EAE441D46925DF`). Static analysis of that file
-(module-relative offsets below) identifies the object the mod's pointer walk
-reaches. It is the regular-battle **state sequencer**, vtable `+0x506c088`. The
-hooked frame function `+0x135b810` is that sequencer's update. It holds:
+The owner supplied a private 13.0.3 executable. Preview4's native retry event
+starts with OperatorHUDDone cleanup, followed by these five states:
 
-- a stack of active states;
-- a FIFO of next states (`std::deque`, size at `+0xe8`);
-- a list of pending commands (`std::deque`, size at `+0x120`). Commands either
-  exit all states, exit the top state, push a named state (Pause) or resume;
-- the active state's hash40 name at `+0x128`.
+1. RetryPreparations
+2. WaitForSyncWhenBeginning
+3. SetupCamera
+4. AppearanceProduction
+5. Melee
 
-State names were recovered by matching hash40 values against strings in the
-executable. The relevant sequencer methods:
-
-| Slot | Function | What it queues |
-| --- | --- | --- |
-| 1 | `+0x14d6de0` | push `StatePause` over the current state |
-| 2 | `+0x14d6e80` | Quit: exit all, then `StateRightExpression`, `StateFadeOutWhenEnding`, `StateExit` |
-| 5 | `+0x14d7770` | clear, exit all, then `RetryPreparations`, `WaitForSyncWhenBeginning`, `SetupCamera`, `AppearanceProduction`, `Melee` |
-| 18 | `+0x14d7ef0` | event handler; retry event `0x1850796a35` queues `StateOperatorHUDDone` first, then the same five states as slot 5 |
-
-Preview1–3 called slot 5 directly. In the game, slot 5 is the result-screen
-**Retry/Continue** action (`+0x150e77c`). It runs only after the match-ending
-sequence, which always includes `StateOperatorHUDDone`. When Smash retries from a
-running battle itself, it uses the retry event in slot 18. That queues
-`StateOperatorHUDDone` before `StateRetryPreparations`.
-
-`StateOperatorHUDDone`'s exit (`+0x1502d60`) tears down the pause "operator"
-record and HUD. It removes the active menu object, resets the pausing-player
-fields to −1 and settles fade flags. The direct slot-5 call skipped this
-teardown. That is the only difference between the mod's retry sequence and the
-game's own, and the most likely cause: the next Quit runs with operator state left
-over from the interrupted match. The exact field that stalls Quit has not been
-isolated. A rematch recovering the freeze is consistent with this, because slot 5
-rebuilds the sequence.
-
-Executing the real 13.0.3 functions from the dump in an emulator, with an empty
-mock sequencer, gives:
+The native pause-menu Quit handler appends its exit sequence to this queue.
+If Melee is still pending, the native queue processor enters it before exit
+cleanup. In a replay, both preview3 and preview4 do this and fail the assertion:
 
 ```text
-slot 18 + retry event: command {exit-all}; queue OperatorHUDDone, RetryPreparations,
-                       WaitForSyncWhenBeginning, SetupCamera, AppearanceProduction, Melee
-slot 5 (preview1-3):   command {exit-all}; queue RetryPreparations, WaitForSyncWhenBeginning,
-                       SetupCamera, AppearanceProduction, Melee
+Pending before Quit: ['Melee'] -> native phase: Melee
+AssertionError: countdown Quit re-entered a battle phase before exit cleanup
 ```
 
-That emulation used the game's own code and is not part of this repository,
-because it needs the game executable.
-
-## Preview4 change
-
-The mod now dispatches the game's own retry event to the sequencer's handler.
-It first clears pending commands and queued states, as slot 5 does, so a rematch
-during **GAME!** replaces the ending sequence. Both containers hold plain values,
-so an empty size is a valid `std::deque`.
-
-Before dispatching, the plugin requires:
-
-- the sequencer vtable, slot 5 and slot 18 at their exact 13.0.3 addresses;
-- ten unchanged instruction words of the handler's event compare (`+0x14d7f00`);
-- writable sequencer memory.
-
-If any check fails, it logs `legacy result-screen retry` and uses the preview3
-call, so an unrecognized layout cannot newly break rematches.
-
-This is a source-level fix derived from the executable. **It still needs one live
-test** of the original steps: rematch, pause during 3–2–1, Quit.
-
-## Trace records
-
-Startup identifies `0.6.0-preview4 CANDIDATE`. Restart lines report
-`Restart requested: native retry event.` with the previous sequencer state and
-any discarded commands/states. After a restart, Plus/Quit input arms the bounded
-`[CPU-REMATCH-QUIT-TRACE-preview4]` probe. Its snapshots now include the
-sequencer's active state and counts, read through a validated pointer walk:
+Preview5 discards an exact remaining suffix of the retry sequence before passing
+Quit to the original handler. The native replay then produces:
 
 ```text
-sequencer.state=0x...  sequencer.commands=0x...  sequencer.queued=0x...
+Pending before Quit: ['Melee'] -> native phase: OperatorHUDDone
 ```
 
-| State | hash40 |
-| --- | --- |
-| `StateOperatorHUDDone` | `0x00000014386b6162` |
-| `StateRetryPreparations` | `0x000000160b952806` |
-| `StateWaitForSyncWhenBeginning` | `0x0000001dc703029d` |
-| `StateSetupCamera` | `0x00000010321cf942` |
-| `StateAppearanceProduction` | `0x000000196a120026` |
-| `StateMelee` | `0x0000000a0621827c` |
-| `StatePause` | `0x0000000a1e5c6b30` |
-| `StateRightExpression` | `0x0000001406eb2495` |
-| `StateFadeOutWhenEnding` | `0x00000016d59fe35f` |
-| `StateExit` | `0x000000095ed0df7d` |
+It subsequently reaches ApplyParameters, Result, WaitForSyncWhenEnding,
+FadeOutWhenEnding and Exit. Four retry phases and the empty-queue case after
+Melee starts pass. The compiled-NRO guard test also covers all five suffixes,
+block boundaries and rejected inputs/layouts.
 
-If the freeze recurs, the heartbeat's `sequencer.state` identifies the stuck state.
+The correction requires a previous mod retry in the current validated scene,
+the known native Quit event and an eligible local match of 2–8 fighters. It checks the dispatcher
+fingerprint, mapped memory, deque bounds and state identities. It retains the
+allocated deque storage and head, and changes only its pending-element count.
+Unknown queues, other events and unsupported matches pass to the original handler.
+If the dispatcher signature differs, the Quit hook stays disabled and the prior
+native-retry/layout-check/fallback behavior remains available.
 
-## Earlier record
+The replay executes native retry/dispatch/queue code, with SDK calls, phase
+callbacks, asynchronous completion and UI confirmation modeled. It establishes
+a native queue defect consistent with this report. It does not reproduce the
+entire visible freeze or prove which phase is active in the live 3–2–1. A live
+check is still needed. See [validation details](VALIDATION.md) and
+[the optional replay command](DEVELOPMENT.md).
 
-Preview3 restored the game update on the restart frame. Live testing showed the
-same softlock: the retry call returned, updates continued, and heartbeats showed
-the same battle state after Quit input. Preview2 added the bounded trace. Do not
-commit game executables or user logs to this repository.
+## One live check
+
+1. Stop Smash and install the preview5 ZIP, replacing `libcpu_rematch.nro`.
+   Keep only one copy of the plugin.
+2. Start a CPU match, wait for GO and restart once with L + R + Y
+   (Xbox LB + RB + X with the tested mapping).
+3. During the new countdown, pause and choose Quit.
+4. Check whether the game returns normally. One attempt is enough.
+
+If it still freezes, use the shortcut once to recover, stop emulation and attach
+Eden's current `log/eden_log.txt` before launching another game. If recovery does
+not work, stop emulation. A new game-code dump is unnecessary.
+
+## Diagnostic markers
+
+Startup identifies `0.6.0-preview5 CANDIDATE`. The new event-time diagnostics
+record the native pause event, current and last retry scenes, active state and
+pending count. A successful correction logs:
+
+```text
+[CPU-REMATCH-DIAG-v06-preview5] Quit discarded pending retry states=0x...
+```
+
+Unexpected state identities are logged without changing that queue. Retained
+bounded callback tracing uses `[CPU-REMATCH-QUIT-TRACE-preview5]`. Standard records
+are capped at 512 and trace records at 2,048 per launch.
+
+## Earlier findings
+
+Preview2 and preview3 logs show frame/helper calls returning and heartbeats
+continuing after Quit input, with the same local battle, two fighters,
+results=false and ready=true. This ruled out a blocked frame callback. Preview3
+restored a skipped update on restart frames; that lifecycle correction passed
+its regression but did not resolve the live issue.
+
+User logs and game dumps remain private and are not included in the repository
+or install ZIP.

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.0-preview5 — 2026-11-30
+
+- Correct the order of native Quit transitions after a mod rematch: discard an
+  exact remaining suffix of the rematch startup sequence before native Quit
+  appends exit states. Previously a queued battle state could run ahead of Quit.
+- Scope the change to the verified native Quit event, the current mod-restarted
+  scene and eligible local 2–8 fighter matches. Validate the dispatcher signature, deque
+  layout, memory permissions and each pending state before changing the count.
+- Add a compiled-NRO guard regression and an optional replay using a privately
+  supplied 13.0.3 executable. Preview3 fails the replay; preview5 reaches the
+  native exit sequence at four restart phases and after Melee starts.
+- Retain bounded diagnostics with preview5 identifiers. A live Eden check remains
+  necessary; the native replay models asynchronous completion and phase callbacks.
+
 ## 0.6.0-preview4 — 2026-11-30
 
 - Candidate fix for the countdown Quit freeze. Restart by sending the battle

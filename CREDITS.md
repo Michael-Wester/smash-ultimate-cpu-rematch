@@ -92,8 +92,8 @@ https://github.com/Atamol/ssbu-xref-db/blob/main/tables/vtables.csv
 The included ARM harness is original test code. Unicorn 2.1.4 is an external test
 dependency and is not bundled. Apart from short instruction signatures, which the
 plugin also uses to validate the game layout, no game code or assets are included
-in the harness. All game and SDK behavior used in it is a simulation; limitations are
-listed in docs/VALIDATION.md.
+in the standard harness. The optional native Quit replay uses a private executable
+supplied separately; limitations are listed in docs/VALIDATION.md.
 
 ### Original frame call-through
 
@@ -111,3 +111,11 @@ Preview4's battle-sequencer layout, state names and retry event come from this
 project's own static analysis of the 13.0.3 main executable supplied by the owner.
 The executable and the analysis tooling are not distributed. The plugin and
 harness contain only the offsets, the event ID and a ten-word instruction signature.
+
+### Native Quit queue analysis
+
+Preview5's event/queue offsets and narrow correction were derived by inspecting
+the owner's privately supplied 13.0.3 executable and replaying its native retry,
+pause event and queue routines. The included replay script is original harness
+code and requires the executable as a separate local input. No executable,
+decompiled function or disassembly is distributed with this project.
