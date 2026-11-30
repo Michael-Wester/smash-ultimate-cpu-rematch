@@ -25,13 +25,23 @@ class Runtime:
     GAME=0x807c9000
     HEAP=0x90000000
     FRAME=0x135b810
+    PAUSE_DISPATCH=0x14d7ef0
     MODE=0x1743870
     RETRY=0x100000
     ROOT=0x52c3760
     RO=0x3398000
     DATA=0x4f17000
     STOP=SDK+0xff000
-    def __init__(self, path, sub_width=8, vtable_data=False, game_base=None, plugin_base=None):
+    # 13.0.3 battle sequencer (see docs/COUNTDOWN_DIAGNOSTICS.md).
+    SEQ_VTABLE=0x506c088
+    SEQ_RETRY=0x14d7770
+    SEQ_EVENT=0x14d7ef0
+    SEQ_EVENT_RETRY=0x14d7f90
+    # Real 13.0.3 words at module+0x14d7f00: read event type, compare retry ID.
+    EVENT_COMPARE=[0xf9400028,0xf9400908,0xaa0003f3,0xaa0103e0,0xd63f0100,
+        0xd28d46a8,0xf2aa0f28,0xf2c00308,0xeb08001f,0x54000360]
+    def __init__(self, path, sub_width=8, vtable_data=False, game_base=None, plugin_base=None,
+            native=False):
         if game_base is not None:self.GAME=game_base
         if plugin_base is not None:self.PLUGIN=plugin_base
         self.uc=Uc(UC_ARCH_ARM64,UC_MODE_ARM)
@@ -47,7 +57,9 @@ class Runtime:
         self.uc.mem_map(self.HEAP,0x100000)
         self.uc.reg_write(UC_ARM64_REG_SP,self.STACK+0xff000)
         self.stubs={}; self.names={}; self.logs=[]; self.files={}
-        self.hook=None; self.retry_calls=0; self.original_calls=0
+        self.hook=None; self.event_hook=None; self.retry_calls=0; self.original_calls=0
+        self.event_calls=[]; self.event_handled=True
+        self.native=native; self.native_calls=0; self.legacy_calls=0; self.pending_at_retry=[]
         self.buttons=0; self.controller_id=0; self.style=1
         self.connected=True; self.ready=True; self.results=False
         self.count=2; self.cpus={1}; self.main_mode=1; self.sub_mode=0
@@ -57,16 +69,23 @@ class Runtime:
         self.manager_slot=self.GAME+0x52c5000
         self.manager=self.HEAP+0x1000
         self.state=self.HEAP+0x4000
+        self.frame_scene=self.HEAP+0x8000
         self.vtable=self.GAME+(self.DATA+0x2000 if vtable_data else self.RO+0x2000)
+        if native:self.vtable=self.GAME+self.SEQ_VTABLE;self.RETRY=self.SEQ_RETRY
         self.write64(self.manager_slot,self.manager)
         self.restore_chain()
         self.write64(self.state,self.vtable)
         self.write64(self.vtable+40,self.GAME+self.RETRY)
         self.uc.mem_write(self.GAME+self.RETRY,struct.pack('<I',0xd65f03c0))
+        if native:self.install_sequencer()
         self.install_mode()
         frame=[0xd101c3ff,0xf9000bfb,0xa90267fa,0xa9035ff8,0xa90457f6,0xa9054ff4,0xa9067bfd,0x910183fd,0xf940900b]
         mode=[0xf85103a8,0xf9400108,0xb89483a2,0x8b140100]
         self.uc.mem_write(self.GAME+self.FRAME,struct.pack('<9I',*frame))
+        pause=[0xa9bd57f6,0xa9014ff4,0xa9027bfd,0x910083fd,
+            0xf9400028,0xf9400908,0xaa0003f3,0xaa0103e0,
+            0xd63f0100,0xd28d46a8,0xf2aa0f28,0xf2c00308]
+        self.uc.mem_write(self.GAME+self.PAUSE_DISPATCH,struct.pack('<12I',*pause))
         self.uc.mem_write(self.GAME+0x1740584,struct.pack('<4I',*mode))
         self.uc.mem_write(self.GAME+0x1740580,struct.pack('<I',0x94000cbc))
         self.register_sdk()
@@ -75,6 +94,21 @@ class Runtime:
         self.uc.hook_add(UC_HOOK_CODE,self.retry_hook,begin=self.GAME+self.RETRY,end=self.GAME+self.RETRY)
         self.uc.hook_add(UC_HOOK_INTR,self.svc_hook)
 
+    def install_sequencer(self):
+        # Mock event handler: real compare words, then return 0/1 like the game.
+        self.write64(self.vtable+18*8,self.GAME+self.SEQ_EVENT)
+        prologue=[0xa9bd57f6,0xa9014ff4,0xa9027bfd,0x910083fd]
+        epilogue=[0xa9427bfd,0xa9414ff4,0xa8c357f6,0xd65f03c0]
+        self.uc.mem_write(self.GAME+self.SEQ_EVENT,struct.pack('<4I',*prologue))
+        self.uc.mem_write(self.GAME+self.SEQ_EVENT+0x10,struct.pack('<10I',*self.EVENT_COMPARE))
+        self.uc.mem_write(self.GAME+self.SEQ_EVENT+0x38,struct.pack('<5I',0x52800000,*epilogue))
+        self.uc.mem_write(self.GAME+self.SEQ_EVENT_RETRY,struct.pack('<5I',0x52800020,*epilogue))
+        self.uc.hook_add(UC_HOOK_CODE,self.native_hook,begin=self.GAME+self.SEQ_EVENT_RETRY,
+            end=self.GAME+self.SEQ_EVENT_RETRY)
+    def native_hook(self,uc,address,size,data):
+        assert uc.reg_read(UC_ARM64_REG_X19)==self.state
+        self.pending_at_retry.append((self.read64(self.state+0x120),self.read64(self.state+0xe8)))
+        self.native_calls+=1;self.retry_calls+=1
     def write32(self,p,n): self.uc.mem_write(p,struct.pack('<I',n&0xffffffff))
     def write64(self,p,n): self.uc.mem_write(p,struct.pack('<Q',n&0xffffffffffffffff))
     def read32(self,p): return u32(self.uc.mem_read(p,4))
@@ -128,15 +162,22 @@ class Runtime:
         self.stub('_ZN2nn2fs9WriteFileENS0_10FileHandleElPKvmRKNS0_11WriteOptionE',self.fs_write)
         self.stub('_ZN2nn2fs9CloseFileENS0_10FileHandleE',lambda:None)
         self.original=self.stub('mock_original_frame',self.original_frame)
+        self.original_event=self.stub('mock_original_pause_event',self.original_pause_event)
     def lookup(self):
         out,name=self.reg(0),self.string(self.reg(1))
         address=self.names.get(name,0)
         if not self.native_log and name.startswith('_ZN2nn2fs'): address=0
         self.write64(out,address); self.result(0 if address else 1)
     def install_hook(self):
+        if self.reg(0)==self.GAME+self.PAUSE_DISPATCH:
+            original = self.GAME+self.SEQ_EVENT if self.native else self.original_event
+            self.event_hook=self.reg(1);self.write64(self.reg(2),original);return
         assert self.reg(0)==self.GAME+self.FRAME
         self.hook=self.reg(1); self.write64(self.reg(2),self.original)
     def original_frame(self): self.original_calls+=1
+    def original_pause_event(self):
+        self.event_calls.append((self.reg(0),self.reg(1),self.reg(2),self.read64(self.state+0xe8)))
+        self.result(int(self.event_handled))
     def read_pad(self):
         out=self.reg(0)
         self.uc.mem_write(out,struct.pack('<QQiiiiII',1,self.buttons,0,0,0,0,int(self.connected),0))
@@ -156,7 +197,7 @@ class Runtime:
         self.stubs[address]()
     def retry_hook(self,uc,address,size,data):
         assert self.reg(0)==self.state
-        self.retry_calls+=1
+        self.legacy_calls+=1;self.retry_calls+=1
     def region(self,address):
         for base,size,permission in [
             (self.PLUGIN,page(self.plugin_size),7),(self.SDK,0x100000,5),
@@ -222,7 +263,7 @@ class Runtime:
         print(f'ARM startup passed ({time.monotonic()-began:.2f}s)',flush=True)
     def frame(self,buttons=0):
         self.buttons=buttons
-        self.call(self.hook,self.HEAP+0x8000,budget=1_000_000)
+        self.call(self.hook,self.frame_scene,budget=1_000_000)
     def press(self):self.frame(0);self.frame(0xc8)
 
 def main():
@@ -235,12 +276,13 @@ def main():
     parser.add_argument('--controller-id',type=int,default=0)
     parser.add_argument('--game-base',type=lambda s:int(s,0))
     parser.add_argument('--plugin-base',type=lambda s:int(s,0))
+    parser.add_argument('--native',action='store_true')
     args=parser.parse_args()
     r=Runtime(args.nro,sub_width=args.sub_width,vtable_data=args.vtable_data,
-        game_base=args.game_base,plugin_base=args.plugin_base)
+        game_base=args.game_base,plugin_base=args.plugin_base,native=args.native)
     r.style=args.pad_style;r.controller_id=args.controller_id
     r.start();r.press()
-    label='data' if args.vtable_data else 'rodata'
+    label='native' if args.native else 'data' if args.vtable_data else 'rodata'
     folder='compiled-plugin'
     suffix=f'{folder}-{label}-pad{args.pad_style}-{args.controller_id}-width{args.sub_width}'
     Path(f'arm-trace-{suffix}.log').write_text(''.join(r.logs))
@@ -253,7 +295,7 @@ def main():
             assert 'Eligibility status=0x0000000000010000' in trace
         print('Observed blocked retry as expected; trace captured',flush=True);return
     assert r.retry_calls==1,'shortcut did not reach retry callback; inspect last-arm-trace.log'
-    print('PASS: loaded NRO -> initialization -> mode -> CPU checks -> HID -> pointer chain -> retry callback',flush=True)
+    print('PASS: loaded NRO -> initialization -> mode -> participant checks -> HID -> pointer chain -> retry callback',flush=True)
     for _ in range(200):r.frame(0xc8)
     assert r.retry_calls==1
     r.press();assert r.retry_calls==2
@@ -266,10 +308,14 @@ def main():
     for mode in [0,18,45,58]:
         r.set_mode(mode);r.press();assert r.retry_calls==before
     r.set_mode(1)
-    for cpus in [set(),{0,1}]:
-        r.cpus=cpus;r.press();assert r.retry_calls==before
+    r.cpus=set();r.press();assert r.retry_calls==before+1
+    before=r.retry_calls
+    print('PASS: local human-versus-human match reaches retry callback',flush=True)
+    r.cpus={0,1};r.press();assert r.retry_calls==before
     r.cpus={1};r.results=True;r.press();assert r.retry_calls==before
-    r.results=False;r.count=3;r.press();assert r.retry_calls==before
+    r.results=False
+    for count in [0,1,9]:
+        r.count=count;r.press();assert r.retry_calls==before
     print('PASS: menus/training/online/wireless/results and wrong participant layouts are rejected',flush=True)
     r.count=2;r.connected=False;r.press();assert r.retry_calls==before
     r.connected=True;r.ready=False;r.set_mode(0);r.frame();r.set_mode(1);r.press();assert r.retry_calls==before
@@ -282,8 +328,10 @@ def main():
     r.restore_chain()
     for _ in range(181):r.frame()
     r.write64(r.vtable+40,r.HEAP+0x10000);r.press();assert r.retry_calls==before
+    assert (r.native_calls==0)!=(r.legacy_calls==0),'native and legacy paths were mixed'
     print('PASS: unmapped pointer chain and non-game retry targets are rejected',flush=True)
-    assert r.files['log'].decode()==''.join(r.logs),'file and emulator diagnostics diverged'
+    native_records=''.join(line for line in r.logs if line.startswith('[CPU-REMATCH-DIAG-'))
+    assert r.files['log'].decode()==native_records,'file and emulator diagnostics diverged'
     print('PASS: native file diagnostics equal emulated debug output; ARM stack/register checks pass',flush=True)
 
 if __name__=='__main__':main()

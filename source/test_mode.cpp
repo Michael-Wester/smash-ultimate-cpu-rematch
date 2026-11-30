@@ -47,11 +47,11 @@ int main() {
     simulated_main = 0;
     assert(!eligible_match());
     simulated_main = 1; simulated_cpus = 0;
-    assert(!eligible_match());
+    assert(eligible_match()); // A local human-versus-human match can rematch.
     simulated_cpus = 2;
     assert(!eligible_match());
     simulated_cpus = 1;
     get_mode = mock_mode_narrow;
     assert(eligible_match());
-    std::puts("PASS: 8-byte mode output is safe; regular CPU match accepted; other modes and participant mixes rejected");
+    std::puts("PASS: 8-byte mode output is safe; local human/CPU and human/human accepted; unsupported modes and CPU-only matches rejected");
 }

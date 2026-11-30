@@ -23,7 +23,7 @@ static void log(const char* message, bool truncate = false) {
     if (truncate) lines = 0;
     if (++lines > 512) return;
     char line[512];
-    const char prefix[] = "[CPU-REMATCH-DIAG-v05] ";
+    const char prefix[] = "[CPU-REMATCH-DIAG-v06-preview6] ";
     size_t n = 0;
     for (size_t i = 0; prefix[i]; ++i) line[n++] = prefix[i];
     for (size_t i = 0; message[i] && n + 1 < sizeof(line); ++i) line[n++] = message[i];
@@ -39,27 +39,41 @@ static void log(const char* message, bool truncate = false) {
     Open open = nullptr; Create create = nullptr; Resize resize = nullptr;
     Size get_size = nullptr; Write write = nullptr; Close close = nullptr;
     // Use the native Switch filesystem API, as Skyline does, not fopen.
+    quit_trace.phase("file.symbols.enter");
     if (!resolve(open, "_ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci") ||
         !resolve(create, "_ZN2nn2fs10CreateFileEPKcl") ||
         !resolve(resize, "_ZN2nn2fs11SetFileSizeENS0_10FileHandleEl") ||
         !resolve(get_size, "_ZN2nn2fs11GetFileSizeEPlNS0_10FileHandleE") ||
         !resolve(write, "_ZN2nn2fs9WriteFileENS0_10FileHandleElPKvmRKNS0_11WriteOptionE") ||
         !resolve(close, "_ZN2nn2fs9CloseFileENS0_10FileHandleE")) return;
+    quit_trace.phase("file.symbols.return");
     const char* path = "sd:/cpu_rematch.log";
     LogHandle file = {};
+    quit_trace.phase("file.open.enter");
     U32 result = open(&file, path, 6); // Write + allow extension
+    quit_trace.phase("file.open.return");
     if (result) {
+        quit_trace.phase("file.create.enter");
         create(path, 0);
+        quit_trace.phase("file.create.return");
+        quit_trace.phase("file.reopen.enter");
         result = open(&file, path, 6);
+        quit_trace.phase("file.reopen.return");
     }
     if (result) return;
     int64_t offset = 0;
+    quit_trace.phase("file.size.enter");
     result = truncate ? resize(file, 0) : get_size(&offset, file);
+    quit_trace.phase("file.size.return");
     if (!result) {
         LogWriteOption option{1}; // Flush this small record immediately.
+        quit_trace.phase("file.write.enter");
         write(file, offset, line, n, &option);
+        quit_trace.phase("file.write.return");
     }
+    quit_trace.phase("file.close.enter");
     close(file);
+    quit_trace.phase("file.close.return");
 }
 
 static void log_value(const char* label, U64 value) {

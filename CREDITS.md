@@ -19,7 +19,7 @@ Smash mode identification are based on the public research/code in HewDraw Remix
 
 Copyright remains with the respective HDR contributors. Modifications in this
 package include C++ translation, exact-version gating, unique-match scanning,
-instruction validation, CPU match restriction, input latching, optional logs,
+instruction validation, local-match restrictions, input latching, optional logs,
 standalone binary packaging and host tests.
 
 ## Other references
@@ -90,6 +90,37 @@ analysis table; this does not prove the actual battle-state vtable's location:
 https://github.com/Atamol/ssbu-xref-db/blob/main/tables/vtables.csv
 
 The included ARM harness is original test code. Unicorn 2.1.4 is an external test
-dependency and is not bundled. No proprietary game code/assets are included in the
-harness. All game and SDK behavior used in it is a simulation; limitations are
-listed in docs/VALIDATION.md.
+dependency and is not bundled. Apart from short instruction signatures, which the
+plugin also uses to validate the game layout, no game code or assets are included
+in the standard harness. The optional native Quit replay uses a private executable
+supplied separately; limitations are listed in docs/VALIDATION.md.
+
+### Original frame call-through
+
+The once-per-game-frame signature and normal call-through were checked against
+HDR's 13.0.3-era hook:
+https://github.com/HDR-Development/HewDraw-Remix/blob/73eceada689d434fa151cee140eff7ef08419641/utils/src/game_modes.rs
+
+Preview3 removes an early return that skipped the original update when requesting
+a retry. Its lifecycle regression and retained trace code are original project
+code. Live-game countdown Quit behavior remains to be verified.
+
+### Native retry event
+
+Preview4's battle-sequencer layout, state names and retry event come from this
+project's own static analysis of the 13.0.3 main executable supplied by the owner.
+The executable and the analysis tooling are not distributed. The plugin and
+harness contain only the offsets, the event ID and a ten-word instruction signature.
+
+### Native Quit queue analysis
+
+Preview5's event/queue offsets and narrow correction were derived by inspecting
+the owner's privately supplied 13.0.3 executable and replaying its native retry,
+pause event and queue routines. The included replay script is original harness
+code and requires the executable as a separate local input. No executable,
+decompiled function or disassembly is distributed with this project.
+
+Preview6 restores the direct retry method after the owner reported a reset
+regression in preview5. The optional native replay now executes the operator
+controller/UI-status helper and distinguishes unfinished reset UI from confirmed
+Quit, instead of forcing that phase to finish. UI/SDK effects remain modeled.
