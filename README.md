@@ -3,20 +3,21 @@
 Restart a local fight without returning to character or stage selection.
 Keep the same characters, stage and rules.
 
-**Preview 0.6.0-preview5 supports local matches of 2 to 8 fighters with at least
+**Preview 0.6.0-preview6 supports local matches of 2 to 8 fighters with at least
 one human.** Requires Super Smash Bros. Ultimate **13.0.3** on Eden, with Skyline
 installed. Matches with more than two fighters and the countdown Quit fix have passed
 automated tests and still need a live-game test.
 
-**Countdown Quit correction:** preview5 keeps preview4's native retry cleanup
-and removes a remaining rematch startup queue before native Quit adds its exit
-sequence. A replay using the owner's 13.0.3 executable catches the wrong transition
-in earlier builds and passes with preview5. **Live confirmation in Eden is still
-needed.** See [the short verification steps and evidence](docs/COUNTDOWN_DIAGNOSTICS.md).
+**Reset regression corrected:** the owner reports preview5 freezing on reset
+before a new countdown appears. Preview6 restores the direct retry call that
+worked in preview3, avoiding the pause-menu completion wait introduced in preview4.
+It retains the separate countdown-Quit queue correction and 2–8 fighter support.
+The revised native replay passes; **live Eden confirmation is still needed**.
+See [the short verification steps and evidence](docs/COUNTDOWN_DIAGNOSTICS.md).
 
 ## Download and install
 
-**[Download preview5](https://raw.githubusercontent.com/Michael-Wester/smash-ultimate-cpu-rematch/refs/heads/fix/local-versus-rematches/dist/cpu-rematch-13.0.3-v0.6.0-preview5.zip)**
+**[Download preview6](https://raw.githubusercontent.com/Michael-Wester/smash-ultimate-cpu-rematch/refs/heads/fix/local-versus-rematches/dist/cpu-rematch-13.0.3-v0.6.0-preview6.zip)**
 
 1. Stop Smash completely.
 2. In Eden, select **File → Open Eden Folder**.

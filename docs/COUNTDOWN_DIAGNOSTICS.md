@@ -1,91 +1,90 @@
-# Countdown Quit correction — preview5
+# Reset and countdown Quit — preview6
 
-After a mod restart, Pause → Quit during the new 3–2–1 countdown can leave Smash
-frozen while Eden stays open. Another rematch recovers it; the owner reports
-that quitting after GO works. Preview3 was tested and still has this issue.
-Preview5 retains preview4's native retry cleanup and support for 2–8 fighters.
+The owner reports preview5 freezing on the current fight when resetting, before
+another countdown appears. Preview6 restores the direct retry call used in the
+owner's working preview3, while retaining the separate countdown-Quit correction
+and support for 2–8 fighters.
 
-## What the executable revealed
+## Reset regression and test correction
 
-The owner supplied a private 13.0.3 executable. Preview4's native retry event
-starts with OperatorHUDDone cleanup, followed by these five states:
+Preview4/5 routed the shortcut through the game's pause-menu Retry event. That
+queues OperatorHUDDone before RetryPreparations. Its native update waits while
+the operator UI remains unfinished. A shortcut in a running fight does not carry
+the completed pause-menu result assumed by that path.
 
-1. RetryPreparations
-2. WaitForSyncWhenBeginning
-3. SetupCamera
-4. AppearanceProduction
-5. Melee
-
-The native pause-menu Quit handler appends its exit sequence to this queue.
-If Melee is still pending, the native queue processor enters it before exit
-cleanup. In a replay, both preview3 and preview4 do this and fail the assertion:
+The previous replay forced OperatorHUDDone to complete. It therefore could not
+catch this wait. The revised private replay executes the real 13.0.3 controller
+and UI-status helper with the UI still busy. Preview5 now fails:
 
 ```text
-Pending before Quit: ['Melee'] -> native phase: Melee
-AssertionError: countdown Quit re-entered a battle phase before exit cleanup
+AssertionError: reset stalled waiting for pause-menu completion before RetryPreparations
 ```
 
-Preview5 discards an exact remaining suffix of the retry sequence before passing
-Quit to the original handler. The native replay then produces:
+Preview6 calls the validated direct native retry method (vtable[5]), as preview3
+did. It reaches RetryPreparations without that UI precondition. Normal game pause
+menu events still pass through the original handler. The shortcut does not inject
+pause-menu events or add an initial operator cleanup wait.
 
-```text
-Pending before Quit: ['Melee'] -> native phase: OperatorHUDDone
-```
+This is a native wait-condition test consistent with the reported timing, not a
+full reproduction of Eden's visible freeze. The UI busy/completed values, most
+phase effects, asynchronous completion, SDK and rendering remain modeled.
 
-It subsequently reaches ApplyParameters, Result, WaitForSyncWhenEnding,
-FadeOutWhenEnding and Exit. Four retry phases and the empty-queue case after
-Melee starts pass. The compiled-NRO guard test also covers all five suffixes,
-block boundaries and rejected inputs/layouts.
+## Retained countdown-Quit correction
+
+The direct retry queues RetryPreparations, WaitForSyncWhenBeginning, SetupCamera,
+AppearanceProduction and Melee. The native pause-menu Quit handler appends its
+exit sequence without removing an unconsumed retry tail. With Melee still queued,
+the native queue processor can enter it before exit cleanup.
 
 The correction requires a previous mod retry in the current validated scene,
-the known native Quit event and an eligible local match of 2–8 fighters. It checks the dispatcher
-fingerprint, mapped memory, deque bounds and state identities. It retains the
-allocated deque storage and head, and changes only its pending-element count.
-Unknown queues, other events and unsupported matches pass to the original handler.
-If the dispatcher signature differs, the Quit hook stays disabled and the prior
-native-retry/layout-check/fallback behavior remains available.
+the known native Quit event and an eligible local 2–8 fighter match. After memory,
+deque and identity checks it discards only an exact remaining suffix of those
+five states. The original Quit handler then queues its normal exit sequence.
+Allocated storage and the deque head are retained; only its element count changes.
 
-The replay executes native retry/dispatch/queue code, with SDK calls, phase
-callbacks, asynchronous completion and UI confirmation modeled. It establishes
-a native queue defect consistent with this report. It does not reproduce the
-entire visible freeze or prove which phase is active in the live 3–2–1. A live
-check is still needed. See [validation details](VALIDATION.md) and
-[the optional replay command](DEVELOPMENT.md).
+The private replay confirms Quit first enters OperatorHUDDone. It now runs that
+real controller/helper with a completed UI result, including its disconnect/sync
+child state, then advances through ApplyParameters, Result,
+WaitForSyncWhenEnding, FadeOutWhenEnding and Exit. Four retry phases and the
+empty-queue case after Melee starts pass. The standard guard regression also
+covers five suffixes, a block boundary, unrelated events, unsupported matches,
+invalid memory and unexpected queue data.
 
-## One live check
+See [validation details](VALIDATION.md) and [the private replay command](DEVELOPMENT.md).
 
-1. Stop Smash and install the preview5 ZIP, replacing `libcpu_rematch.nro`.
-   Keep only one copy of the plugin.
-2. Start a CPU match, wait for GO and restart once with L + R + Y
+## One short live check
+
+1. Stop Smash and install preview6, replacing `libcpu_rematch.nro`. Keep one copy.
+2. Start a CPU match, wait for GO and press L + R + Y
    (Xbox LB + RB + X with the tested mapping).
-3. During the new countdown, pause and choose Quit.
-4. Check whether the game returns normally. One attempt is enough.
+3. First check that reset reaches the next countdown. If it freezes here, stop;
+   do not repeat the same test.
+4. If reset works, pause during the new countdown and choose Quit once.
 
-If it still freezes, use the shortcut once to recover, stop emulation and attach
-Eden's current `log/eden_log.txt` before launching another game. If recovery does
-not work, stop emulation. A new game-code dump is unnecessary.
+If either step fails, stop emulation and attach the current `log/eden_log.txt`
+before another launch overwrites it. A new executable dump is unnecessary.
 
 ## Diagnostic markers
 
-Startup identifies `0.6.0-preview5 CANDIDATE`. The new event-time diagnostics
-record the native pause event, current and last retry scenes, active state and
-pending count. A successful correction logs:
+Startup identifies `0.6.0-preview6 CANDIDATE`. A reset reports:
 
 ```text
-[CPU-REMATCH-DIAG-v06-preview5] Quit discarded pending retry states=0x...
+[CPU-REMATCH-DIAG-v06-preview6] Restart requested: direct retry; no pause-menu completion required.
 ```
 
-Unexpected state identities are logged without changing that queue. Retained
-bounded callback tracing uses `[CPU-REMATCH-QUIT-TRACE-preview5]`. Standard records
-are capped at 512 and trace records at 2,048 per launch.
+Successful Quit queue correction reports `Quit discarded pending retry states`.
+The bounded trace uses `[CPU-REMATCH-QUIT-TRACE-preview6]` and includes the active
+sequencer state and pending counts. Standard records are capped at 512 and trace
+records at 2,048 per launch.
 
 ## Earlier findings
 
-Preview2 and preview3 logs show frame/helper calls returning and heartbeats
-continuing after Quit input, with the same local battle, two fighters,
-results=false and ready=true. This ruled out a blocked frame callback. Preview3
-restored a skipped update on restart frames; that lifecycle correction passed
-its regression but did not resolve the live issue.
+Preview2/3 logs showed continuing frame/helper returns after early Quit, with the
+same active battle. Restoring the skipped update in preview3 did not fix that
+softlock. Preview4 added native pause-menu retry cleanup; preview5 retained it
+and added the separate Quit queue correction. The owner then reported preview5's
+reset regression. Its replay coverage was insufficient because it forced cleanup
+completion, as recorded above.
 
-User logs and game dumps remain private and are not included in the repository
-or install ZIP.
+User logs, game executables and disassemblies are not included in the repository
+or ZIP.

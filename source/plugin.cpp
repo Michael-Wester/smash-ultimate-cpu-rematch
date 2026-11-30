@@ -100,29 +100,10 @@ static const U32 PAUSE_EVENT_PATTERN[] = {
 // (build ID 730C2141EEBF9885E4857E7E50EAE441D46925DF). Offsets are module-relative.
 // See docs/COUNTDOWN_DIAGNOSTICS.md for the disassembly these values come from.
 constexpr Addr SEQUENCER_VTABLE = 0x506c088;     // regular-battle sequencer class
-constexpr Addr SEQUENCER_RESULT_RETRY = 0x14d7770; // vtable[5]: result-screen retry
-constexpr Addr SEQUENCER_EVENT = 0x14d7ef0;       // vtable[18]: sequencer event handler
-constexpr Addr SEQUENCER_EVENT_COMPARE = 0x14d7f00;
-constexpr U64 RETRY_EVENT_ID = 0x1850796a35ull;   // event the game itself uses to retry
 constexpr Addr COMMAND_COUNT = 0x120;             // pending sequencer commands
 constexpr Addr STATE_QUEUE_COUNT = 0xe8;          // queued next states
 constexpr Addr CURRENT_STATE = 0x128;             // hash40 of the active state
 constexpr int MAX_FIGHTERS = 8;
-// ldr x8,[x1]; ldr x8,[x8,#0x10]; mov x19,x0; mov x0,x1; blr x8;
-// mov/movk/movk x8,#RETRY_EVENT_ID; cmp x0,x8; b.eq retry-branch
-static const U32 EVENT_COMPARE_PATTERN[] = {
-    0xf9400028, 0xf9400908, 0xaa0003f3, 0xaa0103e0, 0xd63f0100,
-    0xd28d46a8, 0xf2aa0f28, 0xf2c00308, 0xeb08001f, 0x54000360
-};
-
-// Minimal event object for the sequencer's event handler. The handler only
-// calls vtable slot 2 to read the event's type hash.
-static U64 retry_event_type(const void*) { return RETRY_EVENT_ID; }
-static U64 unused_event_slot(const void*) { return 0; }
-using EventSlot = U64 (*)(const void*);
-static const EventSlot RETRY_EVENT_VTABLE[3] = {unused_event_slot, unused_event_slot, retry_event_type};
-static const void* const RETRY_EVENT[1] = {RETRY_EVENT_VTABLE};
-
 static Addr decode_state_root(Addr at) {
     U32 adrp = *reinterpret_cast<const U32*>(at);
     U32 ldr = *reinterpret_cast<const U32*>(at + 4);
@@ -275,29 +256,6 @@ static bool inspect_retry(Addr& out_state, Addr& out_target) {
     return true;
 }
 
-// Returns the sequencer's event handler only when the retry state is exactly the
-// 13.0.3 regular-battle sequencer and its retry-event branch is unchanged.
-static Addr native_retry_handler(Addr state, Addr retry) {
-    const Addr vtable = *reinterpret_cast<const Addr*>(state);
-    if (vtable != text_start + SEQUENCER_VTABLE || retry != text_start + SEQUENCER_RESULT_RETRY)
-        return 0;
-    if (main_image_end < 19 * sizeof(Addr) || vtable > main_image_end - 19 * sizeof(Addr) ||
-        !mapped(vtable, 19 * sizeof(Addr)))
-        return 0;
-    const Addr handler = reinterpret_cast<const Addr*>(vtable)[18];
-    if (handler != text_start + SEQUENCER_EVENT) return 0;
-    const Addr compare = text_start + SEQUENCER_EVENT_COMPARE;
-    if (!mapped(compare, sizeof(EVENT_COMPARE_PATTERN), 5)) return 0;
-    // Our entry detour may replace the first two words of this compare region.
-    // Those words were checked in PAUSE_EVENT_PATTERN before installing it.
-    const size_t first_word = original_pause_event ? 2 : 0;
-    for (size_t i = first_word; i < sizeof(EVENT_COMPARE_PATTERN) / sizeof(U32); ++i)
-        if (reinterpret_cast<const U32*>(compare)[i] != EVENT_COMPARE_PATTERN[i]) return 0;
-    // Command and state-queue counters are written below; require read/write.
-    if (!mapped(state, CURRENT_STATE + sizeof(U64), 3)) return 0;
-    return handler;
-}
-
 static U64 sequencer_field(Addr state, Addr offset) {
     return *reinterpret_cast<const volatile U64*>(state + offset);
 }
@@ -323,39 +281,14 @@ static void refresh_sequencer_trace() {
 static bool request_restart() {
     Addr state = 0, retry = 0;
     if (!inspect_retry(state, retry)) return false;
-    const Addr handler = native_retry_handler(state, retry);
+    // This is the shortcut path that worked in preview3. The pause-menu retry
+    // event first waits for operator UI completion and can stall a running fight.
+    log("Restart requested: direct retry; no pause-menu completion required.");
     quit_trace.restart_enter();
-    if (!handler) {
-        // Unexpected layout: keep the previous behavior rather than refusing.
-        log("Restart requested (legacy result-screen retry; sequencer layout not recognized).");
-        reinterpret_cast<void (*)(const void*)>(retry)(reinterpret_cast<const void*>(state));
-        last_retry_state = state;
-        quit_trace.phase("retry.return");
-        return true;
-    }
-    log("Restart requested: native retry event.");
-    log_value("Sequencer state before retry", sequencer_field(state, CURRENT_STATE));
-    const U64 commands = sequencer_field(state, COMMAND_COUNT);
-    const U64 queued = sequencer_field(state, STATE_QUEUE_COUNT);
-    if (commands || queued) {
-        // The game's own retry (vtable[5]) begins with the same clear; doing it
-        // here lets a rematch requested during GAME! replace the ending sequence.
-        // Both containers hold trivially destructible values, so an empty size
-        // with the existing blocks is a valid std::deque state.
-        log_value("Discarded pending sequencer commands", commands);
-        log_value("Discarded queued sequencer states", queued);
-        *reinterpret_cast<volatile U64*>(state + COMMAND_COUNT) = 0;
-        *reinterpret_cast<volatile U64*>(state + STATE_QUEUE_COUNT) = 0;
-    }
-    // Queues OperatorHUDDone, RetryPreparations, WaitForSyncWhenBeginning,
-    // SetupCamera, AppearanceProduction and Melee, as Smash does for its own retry.
-    using Handler = bool (*)(const void*, const void*);
-    const bool handled = reinterpret_cast<Handler>(handler)(
-        reinterpret_cast<const void*>(state), RETRY_EVENT);
+    reinterpret_cast<void (*)(const void*)>(retry)(reinterpret_cast<const void*>(state));
+    last_retry_state = state;
     quit_trace.phase("retry.return");
-    if (!handled) log("Native retry event was not handled.");
-    if (handled) last_retry_state = state;
-    return handled;
+    return true;
 }
 
 static bool discard_retry_tail(Addr scene) {
@@ -481,7 +414,7 @@ static bool symbols() {
 
 extern "C" __attribute__((visibility("default"))) void plugin_main() asm("main");
 extern "C" void plugin_main() {
-    log("CPU Rematch 0.6.0-preview5 CANDIDATE; game 13.0.3; native retry; Quit queue correction; 2-8 fighters.", true);
+    log("CPU Rematch 0.6.0-preview6 CANDIDATE; game 13.0.3; direct retry restored; Quit correction; 2-8 fighters.", true);
     struct Version { char text[16]; } version = {};
     void (*get_version)(Version*) = nullptr;
     if (!resolve(get_version, "_ZN2nn2oe17GetDisplayVersionEPNS0_14DisplayVersionE")) {

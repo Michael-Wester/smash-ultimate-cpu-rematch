@@ -1,6 +1,38 @@
 # Validation record — CPU Rematch
 
+## 0.6.0-preview6 — direct reset restored, 2026-11-30
+
+The owner reports preview5 freezing on the current fight when the reset shortcut
+is pressed, before another countdown appears. The prior replay always injected
+completion of OperatorHUDDone, hiding any wait in that phase.
+
+The revised private replay leaves the modeled UI unfinished during reset and
+executes the actual 13.0.3 OperatorHUDDone update and its UI-status helper. Preview5
+stays in the cleanup phase and fails:
+`reset stalled waiting for pause-menu completion before RetryPreparations`.
+This catches the wait precondition; it is not a full live-game reproduction.
+
+Preview6 removes the injected pause-menu retry event and restores the same
+validated vtable[5] callback/argument used in the owner's working preview3.
+The new replay reaches RetryPreparations without requiring UI completion. It
+retains preview5's separate Quit correction and 2–8 fighter support.
+
+After confirmed Quit, the replay marks the UI completed and runs the real
+OperatorHUDDone controller/helper through its disconnect/sync child state and
+onward into the exit sequence. Four retry phases and the empty-queue case pass.
+Five host tests and sixteen standard ARM scenario executions also pass.
+
+- NRO: 24,576 bytes; BSS: 4,096 bytes.
+- SHA-256: `9b768edb901703ff1d1e147507eefd00a292dbd2d7cf6686e8c804fffb475114`.
+
+UI state, most phase effects, asynchronous completion and SDK/rendering are still
+modeled. This verifies the changed control path and native wait behavior; the
+restored reset and countdown-Quit behavior still need live Eden confirmation.
+
 ## 0.6.0-preview5 — native Quit queue correction candidate, 2026-11-30
+
+Subsequent live result: the owner reports a reset freeze before the next countdown.
+The earlier replay below forced initial HUD cleanup to finish and missed this.
 
 The owner supplied a private 13.0.3 decompressed main executable after preview3
 failed live testing. Its build ID and native code confirm the existing frame,

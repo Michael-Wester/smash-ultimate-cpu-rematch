@@ -49,7 +49,7 @@ class NativeRuntime(Runtime):
         self.ids = {}
         self.objects = {}
         self.entries = []
-        for j, (off, name) in enumerate([(0x730, 'RetryPreparations'), (0x6d8, 'WaitForSyncWhenBeginning'), (0x378, 'SetupCamera'), (0x6e8, 'AppearanceProduction'), (0x380, 'Melee'), (0x718, 'OperatorHUDDone'), (0x750, 'ApplyParameters'), (0x748, 'Result'), (0x758, 'WaitForSyncWhenEnding'), (0x3c0, 'FadeOutWhenEnding'), (0x3d0, 'Exit'), (0x710, 'Pause')]):
+        for j, (off, name) in enumerate([(0x730, 'RetryPreparations'), (0x6d8, 'WaitForSyncWhenBeginning'), (0x378, 'SetupCamera'), (0x6e8, 'AppearanceProduction'), (0x380, 'Melee'), (0x718, 'OperatorHUDDone'), (0x750, 'ApplyParameters'), (0x748, 'Result'), (0x758, 'WaitForSyncWhenEnding'), (0x3c0, 'FadeOutWhenEnding'), (0x3d0, 'Exit'), (0x710, 'Pause'), (0x720, 'DisconnectSyncCommunication')]):
             val = 0x100 + j
             self.ids[name] = val
             self.write64(self.GAME + 0x52c3000 + off, val)
@@ -83,6 +83,22 @@ class NativeRuntime(Runtime):
         self.write64(self.context, self.state)
         self.pause_result = self.GAME + 0x150f300
         self.uc.hook_add(UC_HOOK_CODE, self.native_pause_result, begin=self.pause_result, end=self.pause_result)
+        # A running match does not supply a completed pause-menu result. Exercise
+        # the real OperatorHUDDone update/helper against a still-busy UI, rather
+        # than injecting the completion event that hid preview5's reset stall.
+        self.pause_ui = self.HEAP + 0xa0000
+        ui_vtable = self.HEAP + 0xa1000
+        ui_holder = self.HEAP + 0xa2000
+        self.write64(self.GAME + 0x52c3910, ui_holder)
+        self.write64(ui_holder, self.HEAP + 0xa2100)
+        self.write64(self.pause_ui, ui_vtable)
+        self.pause_ui_busy = True
+        self.write64(ui_vtable + 0x18, self.stub('ui_type_matches', lambda: self.result(1)))
+        self.write64(ui_vtable + 0x68, self.stub('pause_ui_still_busy', lambda: self.result(int(self.pause_ui_busy))))
+        self.write64(ui_vtable + 0x70, self.stub('pause_ui_result', lambda: self.result(5)))
+        self.write64(ui_vtable + 0x128, self.stub('hud_finish_request', lambda: None))
+        lookup_ui = self.GAME + 0x15435c0
+        self.uc.hook_add(UC_HOOK_CODE, self.lookup_pause_ui, begin=lookup_ui, end=lookup_ui)
         # Model a conservative 20-byte entry detour. The five displaced
         # instructions contain no PC-relative operations. This also exercises
         # retry layout validation after our own hook overwrites compare word 0.
@@ -93,6 +109,12 @@ class NativeRuntime(Runtime):
     def native_pause_result(self, uc, address, size, data):
         self.result(2)
         uc.reg_write(UC_ARM64_REG_X1, 0x90810903d)
+        uc.reg_write(UC_ARM64_REG_PC, uc.reg_read(UC_ARM64_REG_LR))
+
+    def lookup_pause_ui(self, uc, address, size, data):
+        output = self.reg(0)
+        self.write64(output, self.pause_ui)
+        self.write64(output + 8, 0)
         uc.reg_write(UC_ARM64_REG_PC, uc.reg_read(UC_ARM64_REG_LR))
 
     def sdk_hook(self, uc, address, size, data):
@@ -131,11 +153,25 @@ class NativeRuntime(Runtime):
         return [names[self.read64(self.HEAP + 0x33000 + (head + i) * 8)] for i in range(n)]
 
     def quit(self):
+        self.pause_ui_busy = False  # The real pause menu has confirmed Quit.
+        self.write32(self.objects['OperatorHUDDone'] + 0x14, 0)
         self.uc.reg_write(UC_ARM64_REG_X1, self.context)
         self.call(self.GAME + 0x14d48c0, self.objects['Pause'], budget=1_000_000)
         self.process()
 
+    def finish_confirmed_quit_ui(self):
+        self.uc.reg_write(UC_ARM64_REG_X1, self.context)
+        self.call(self.GAME + 0x14d4630, self.objects['OperatorHUDDone'], budget=100_000)
+        self.process()
+        assert self.entries[-1] == 'DisconnectSyncCommunication'
+        self.event(4)  # Asynchronous disconnect/sync completes; resume HUD cleanup.
+        self.uc.reg_write(UC_ARM64_REG_X1, self.context)
+        self.call(self.GAME + 0x14d4630, self.objects['OperatorHUDDone'], budget=100_000)
+        self.process()
+        assert self.entries[-1] == 'ApplyParameters'
+
     def restart(self):
+        self.pause_ui_busy = True
         self.set_mode(0)
         self.frame()
         self.set_mode(1)
@@ -149,8 +185,11 @@ class NativeRuntime(Runtime):
         self.process()
         if native:
             assert self.entries[-1] == 'OperatorHUDDone'
-            self.event(4)
-        assert self.entries[-1] == 'RetryPreparations'
+            for _ in range(8):
+                self.uc.reg_write(UC_ARM64_REG_X1, self.context)
+                self.call(self.GAME + 0x14d4630, self.objects['OperatorHUDDone'], budget=100_000)
+                self.process()
+        assert self.entries[-1] == 'RetryPreparations', 'reset stalled waiting for pause-menu completion before RetryPreparations'
 
 def main():
     r = NativeRuntime(sys.argv[1], sys.argv[2])
@@ -170,10 +209,11 @@ def main():
         assert r.entries[-1] == 'OperatorHUDDone', 'countdown Quit re-entered a battle phase before exit cleanup'
         expected = ['ApplyParameters', 'Result', 'WaitForSyncWhenEnding', 'FadeOutWhenEnding', 'Exit']
         assert r.pending() == expected
-        for name in expected:
+        r.finish_confirmed_quit_ui()
+        for name in expected[1:]:
             r.event(4)
             assert r.entries[-1] == name, 'Quit deviated from the native exit sequence'
         assert not r.pending()
-    print('PASS: native Quit reaches the exit sequence at four retry phases and after Melee starts')
+    print('PASS: reset reaches RetryPreparations without pause completion; confirmed Quit follows native HUD cleanup and exit')
 if __name__ == '__main__':
     main()

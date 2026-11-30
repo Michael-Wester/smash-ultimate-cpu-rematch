@@ -41,7 +41,7 @@ def check(r):
     r.frame(0xc8)
     assert r.original_calls == before + 1, 'failed retry validation skipped a game update'
     assert r.retry_calls == 2
-    label = 'native-event' if r.native else 'legacy'
+    label = 'native layout' if r.native else 'generic layout'
     print(f'PASS ({label}): normal, restart, unsupported and invalid-pointer frames each call the original update once')
 
 

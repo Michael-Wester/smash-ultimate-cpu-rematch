@@ -119,3 +119,8 @@ the owner's privately supplied 13.0.3 executable and replaying its native retry,
 pause event and queue routines. The included replay script is original harness
 code and requires the executable as a separate local input. No executable,
 decompiled function or disassembly is distributed with this project.
+
+Preview6 restores the direct retry method after the owner reported a reset
+regression in preview5. The optional native replay now executes the operator
+controller/UI-status helper and distinguishes unfinished reset UI from confirmed
+Quit, instead of forcing that phase to finish. UI/SDK effects remain modeled.

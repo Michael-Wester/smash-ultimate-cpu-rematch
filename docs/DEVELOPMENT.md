@@ -33,9 +33,9 @@ runtime configurations, then tests independent local controllers and verifies ca
 using three controlled mock stalls and a continuing-callback/restart sequence.
 Additional compiled-NRO tests verify that every incoming frame calls the original
 update once and that the Quit correction respects event, scene, match and memory
-guards, including retry tails spanning two deque blocks. A native-retry test runs the
-real 13.0.3 event-compare instructions against the plugin's compiled retry event,
-checks the GAME!-time queue clear and legacy fallback, and covers 3 to 8 fighters.
+guards, including retry tails spanning two deque blocks. The native-retry regression
+requires the shortcut to call validated vtable[5] directly, exercises 3 to 8
+fighters, and rejects the pause-menu retry route and invalid retry targets.
 The runner finds the Zig executable supplied by `ziglang` automatically;
 alternatively pass `--zig /path/to/zig`.
 
@@ -55,15 +55,17 @@ With an owner's privately supplied **13.0.3 Eden decompressed main NSO dump**:
 ```
 
 The replay checks the build ID, relocates the supplied image in memory and runs
-the native retry routine, pause action dispatcher, scene event handler and queue
-processor together with the compiled plugin. It models asynchronous completion,
-phase enter/exit, SDK calls and the UI's confirmed Quit result. It checks the
-resulting native state transitions, not rendered countdown timing or full Eden
-behavior. The executable is neither included nor downloaded by this project;
+the native retry routine, pause action dispatcher, event handler, queue processor
+and OperatorHUDDone update/helper together with the compiled plugin. UI status
+stays unfinished during reset and is completed after confirmed Quit. Other SDK
+calls, phase effects, asynchronous completion and rendering remain modeled.
+It checks native transitions and the UI wait, not full Eden behavior.
+The executable is neither included nor downloaded by this project;
 this replay is separate from CI. Keep dumps outside the repository.
 
-Run the same command with the preview3 or preview4 NRO to see the failing transition:
-`countdown Quit re-entered a battle phase before exit cleanup`.
+With preview4/5, it fails at `reset stalled waiting for pause-menu completion
+before RetryPreparations`. Preview3 passes reset but fails at `countdown Quit
+re-entered a battle phase before exit cleanup`.
 
 ## Build only
 

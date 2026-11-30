@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.0-preview6 — 2026-11-30
+
+- Restore the validated direct retry call used in preview3. The pause-menu retry
+  event introduced in preview4/5 could wait for UI completion during a running
+  match; the owner reports preview5 freezing before a new countdown appears.
+- Keep the separate native Quit queue correction and 2–8 fighter support.
+- Strengthen the private native replay: leave pause UI unfinished during reset
+  and execute the real OperatorHUDDone update/helper. Preview5 now fails with
+  `reset stalled waiting for pause-menu completion before RetryPreparations`.
+- After a confirmed Quit, execute that native cleanup with a completed UI result,
+  including its disconnect/sync child state, before advancing through exit states.
+- The prior replay forced cleanup completion and could not catch the reset stall.
+  Preview6 passes the revised replay; live Eden confirmation is still required.
+
 ## 0.6.0-preview5 — 2026-11-30
 
 - Correct the order of native Quit transitions after a mod rematch: discard an
